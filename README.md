@@ -80,4 +80,4 @@ COMP=Search ./render.sh render out/shonan-it-search.mp4 --concurrency=3 --crf=15
 ## git に入れていないもの
 
 `out/`(完成動画)、`public/audio/*.wav`(`scripts/build-audio.ts` で作り直せる)、`assets/voice-gemini/`(音声サービスの生の返答)、`.env`(APIキー)。
-取り出した直後は音の WAV がないので、`node scripts/build-audio.ts`、同 `campus`、同 `search`、同 `mission` を先に実行します。
+取り出した直後は `npm ci` のあと、音の WAV がないので、`node scripts/build-audio.ts`、同 `campus`、同 `search`、同 `mission` を先に実行します。
