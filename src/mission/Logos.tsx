@@ -1,20 +1,18 @@
-/** The film opens on the three logos. They leave as a signal that is lost: rows slip, colours part, cells drop out into static. */
+/** The film opens on the three logos, faded in together. They leave as a signal that is lost: rows slip, colours part, cells drop out into static. */
 import {useLayoutEffect, useRef, useState} from 'react';
 import {cancelRender, continueRender, delayRender, staticFile, useCurrentFrame} from 'remotion';
-import {FPS, HEIGHT, WIDTH, clamp01, easeOut, lerp, ramp} from '../timeline.ts';
+import {FPS, HEIGHT, WIDTH, clamp01, lerp, ramp, smooth} from '../timeline.ts';
 import {M} from './timeline.ts';
 
-/** Pieces of public/logo/lockup.png (1107 x 142): x range, seconds after the first one. */
-const PARTS = [[0, 500, 0], [500, 552, 0.2], [552, 820, 0.25], [820, 872, 0.45], [872, 1107, 0.5]];
+/** Size of public/logo/lockup.png, room for the static round it, size of a cell. */
 const LW = 1107, LH = 142, PX = 300, PY = 210, W = LW + PX * 2, H = LH + PY * 2, CELL = 3;
 const hash = (a: number, b: number, c: number) => { let h = Math.imul(a, 374761393) ^ Math.imul(b, 668265263) ^ Math.imul(c, 2147483647); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
 
 const draw = (g: CanvasRenderingContext2D, src: Uint8ClampedArray, T: number, frame: number) => {
 	const im = g.createImageData(W, H), d = im.data, two = frame >> 1, k = ramp(T, M.logoOut, M.call);
-	const shown = PARTS.map(([, , at]) => easeOut(clamp01((T - M.logo - at) / 0.45)));
-	const part = (x: number) => PARTS.findIndex(([a, b]) => x >= a && x < b);
+	const shown = smooth(ramp(T, M.logo, M.logo + 0.6));
 	/** One colour of the logos, lifted off the compression noise of the picture. */
-	const at = (x: number, y: number, c: number) => (x < 0 || y < 0 || x >= LW || y >= LH ? 0 : Math.max(0, (src[(y * LW + x) * 4 + c] * 0.94 - 128) * 1.16 + 128) * shown[part(x)]);
+	const at = (x: number, y: number, c: number) => (x < 0 || y < 0 || x >= LW || y >= LH ? 0 : Math.max(0, (src[(y * LW + x) * 4 + c] * 0.94 - 128) * 1.16 + 128) * shown);
 	for (let y = 0; y < H; y++) {
 		// bands of rows slip sideways, more of them and further as the signal goes
 		const band = Math.floor((y + hash(two, 1, 5) * 14) / 9), slip = hash(band, two, 1) < k * 1.3 ? Math.round((hash(band, two, 2) - 0.5) * 240 * k ** 1.4) : 0, split = Math.round(k * 9 * (0.4 + hash(band, two, 3)));

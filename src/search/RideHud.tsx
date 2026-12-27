@@ -7,7 +7,7 @@ import {applyPose} from '../scene/camera.ts';
 import type {CityData} from '../scene/city.ts';
 import {type Site, latLon} from '../sites/types.ts';
 import {FPS, HEIGHT, WIDTH, clamp01, easeOut, lerp, ramp, smooth} from '../timeline.ts';
-import {CHECKS, STATION, VERDICT, rideGlitch, ridePose, rideState, speedAt, volumesOf} from './ride.ts';
+import {CHECKS, STATION, VERDICT, rideGlitch, ridePose, rideState, speedAt, spinAt, volumesOf} from './ride.ts';
 import {CUE, SHOTS} from './timeline.ts';
 
 const NAMES: Record<number, string> = {1: 'TSUJIDO STATION', 2: 'HIGH SPEED TRANSIT', 3: 'CAMPUS SEARCH'};
@@ -113,7 +113,7 @@ export const RideHud = ({data, site}: {data: CityData; site: Site}) => {
 	const g = rideGlitch(t), vis = (at: number) => blinkIn(t, at) * (g > 0.25 && frame % 2 ? 0.6 : 1);
 	const i = CHECKS.findLastIndex((c) => t >= c.at - 0.04), film = useContext(FilmClock), kmh = speedAt(t) * 3.6 * (film?.rate ?? 1), checked = CHECKS.filter((c) => t >= c.at + VERDICT).length;
 	const left = Math.hypot(pose.pos.x - 150, pose.pos.z - 3), bar = clamp01(kmh / (film ? 1100 : 2800));
-	const rows: [string, string][] = [['LAT', la], ['LON', lo], ['ALT', `${pose.pos.y.toFixed(1)} m`], ['PITCH', `${((Math.asin(dir.y) * 180) / Math.PI).toFixed(1)}°`]];
+	const rows: [string, string][] = [['LAT', la], ['LON', lo], ['ALT', `${pose.pos.y.toFixed(1)} m`], long && spinAt(t) > 0 && spinAt(t) < 1 ? ['ROLL', `${(360 * spinAt(t)).toFixed(0)}°`] : ['PITCH', `${((Math.asin(dir.y) * 180) / Math.PI).toFixed(1)}°`]];
 	return (
 		<div style={{position: 'absolute', inset: 0, transform: `translateX(${g > 0.05 ? Math.sin(frame * 91.7) * g * 14 : 0}px)`, color: INK, fontVariantNumeric: 'tabular-nums', textShadow: '0 0 6px rgba(0,0,0,0.9), 0 0 2px rgba(0,0,0,0.9)'}}>
 			<Chrome t={long ? t + 9 : t} frame={frame} site={site} shot={shot.id} name={long && shot.id === 1 ? 'SOUTH EXIT' : NAMES[shot.id]} nameAt={shot.start + (long ? (shot.id === 1 ? 0 : 9.05) : 0.05)} hdg={(Math.atan2(flat.x, -flat.z) * 180) / Math.PI} rows={rows} vis={long ? () => vis(-1) : vis} cross={shot.id === 2} />

@@ -74,6 +74,9 @@ const head = (t: number, ahead = false) => {
 	}
 	return {pos, yaw, pitch};
 };
+/** The long film rolls once right round on the fastest straight, lifted off the road so that the town hangs overhead. Search film time: 33 to 34.25 s of the long film. */
+export const SPIN = [3.745, 4.285];
+export const spinAt = (t: number) => smooth(ramp(t, SPIN[0], SPIN[1]));
 export const ridePose = (t: number, ahead = false): Pose => {
 	const h = head(t, ahead), v = speedAt(t), turn = wrap(head(t + 0.03, ahead).yaw - head(Math.max(0, t - 0.03), ahead).yaw) / 0.06;
 	// leans into the turn; the road shakes it a little
@@ -81,7 +84,9 @@ export const ridePose = (t: number, ahead = false): Pose => {
 	const roll = Math.max(-9, Math.min(9, turn * 1.5)) * (1 - smooth(ramp(t, CUE.lift, CUE.cut5)) * 0.7) + Math.sin(t * 61) * 0.35 * shake;
 	const pitch = h.pitch + Math.sin(t * 47 + 1) * 0.0028 * shake, yaw = h.yaw + Math.sin(t * 1.7) * 0.003 + slide;
 	h.pos.y += Math.sin(t * 53) * 0.022 * shake;
-	return {pos: h.pos, fov: lens(t), roll, target: h.pos.clone().add(V(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch)).multiplyScalar(10))};
+	const spin = ahead ? spinAt(t) : 0;
+	h.pos.y += 4.5 * Math.sin(Math.PI * spin) ** 2;
+	return {pos: h.pos, fov: lens(t), roll: roll + 360 * spin, target: h.pos.clone().add(V(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch)).multiplyScalar(10))};
 };
 
 const peak = (t: number, at: number, i: number, o: number) => (t < at ? ramp(t, at - i, at) : 1 - ramp(t, at, at + o));

@@ -74,6 +74,7 @@ COMP=Search ./render.sh render out/shonan-it-search.mp4 --concurrency=3 --crf=15
 - 冒頭のロゴ(ノイズで消える): `src/mission/Logos.tsx`。画像は `public/logo/lockup.png`
 - 冒頭の通信画面: `src/mission/Call.tsx`(表示)、`call.ts`(乱れ、声の大きさ)。波形は音声から計算: `node scripts/build-levels.ts`(音声を作り直したら実行)
 - 上空の場面: `brief.ts`(カメラと状態)、`MissionHud.tsx`(表示)。資料ボード: `Board.tsx`、`tiles.ts`
+- 通りの直線での360度回転(33〜34.25秒): `src/search/ride.ts` の `SPIN`(21秒版の時計)。21秒版には入らない
 - 辻堂駅の構内(21.5〜27.5秒): `src/station/`。`path.ts`(通り道とカメラ)、`model.ts`(形、案内板、人)、`StationHud.tsx`(構内図)。元データ `station.json` は `node scripts/build-station.ts [Overpass の応答.json]` で作る(ファイルを渡さなければ Overpass API に問い合わせる)
 - 作り直す順: `node scripts/build-routes.ts` → `LITE=all node scripts/build-voice-gemini.ts use Vindemiatrix mission` → `node scripts/build-levels.ts` → `node scripts/build-audio.ts mission` → `./scripts/build-tiles.sh <作業フォルダ>` → `./render-mission.sh`
 - 音と画のずれの確認: `node scripts/check-sync-mission.ts`

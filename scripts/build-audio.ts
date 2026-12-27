@@ -10,7 +10,7 @@ import * as campusVoice from '../src/narration.ts';
 import * as searchVoice from '../src/search/narration.ts';
 import * as searchOwn from '../src/search/timeline.ts';
 import {seenAt} from '../src/search/director.ts';
-import {CORNERS, VERDICT, speedAt} from '../src/search/ride.ts';
+import {CORNERS, SPIN, VERDICT, speedAt} from '../src/search/ride.ts';
 import * as missionCues from '../src/mission/cues.ts';
 import * as missionVoice from '../src/mission/narration.ts';
 import {FAULTS} from '../src/mission/call.ts';
@@ -215,8 +215,8 @@ if (SEARCH) {
 	}
 }
 if (MISSION) {
-	// logos: one soft note each, then the signal is lost: static that swells, stutters and thins out
-	[587.33, 880, 1174.66].forEach((hz, i) => { const a = phasor(), b = phasor(); voice(dry, M.logo + 0.15 + i * 0.25, 1.5, (t) => (a(hz) + 0.35 * b(hz * 2.003) * Math.exp(-t * 4)) * Math.exp(-t * 3), 0.11, (i - 1) * 0.4, 0.8); });
+	// logos: one soft chord as they fade in together, then the signal is lost: static that swells, stutters and thins out
+	[587.33, 880, 1174.66].forEach((hz, i) => { const a = phasor(), b = phasor(); voice(dry, M.logo + 0.1, 1.9, (t) => (a(hz) + 0.35 * b(hz * 2.003) * Math.exp(-t * 4)) * Math.min(1, t / 0.25) * Math.exp(-t * 2.4), 0.09, (i - 1) * 0.4, 0.8); });
 	{ const f = svf('bp', 0.7), L = M.call - M.logoOut; let h = 0; voice(dry, M.logoOut, L, (t, i) => { const k = t / L; if (i % Math.round(3 + 40 * k) === 0) h = noise(); return f(h, 5200 - 3600 * k) * Math.sin(Math.PI * k ** 0.7) * (Math.floor(t * 30) % 3 === 1 ? 0.35 : 1); }, 0.4, (t) => 0.4 * Math.sin(t * 9), 0.2); }
 	// comm call: the line opens, static, the names are typed; faults tear it; it closes as the screen clears
 	[[0.08, 740], [0.2, 988], [0.32, 1480]].forEach(([at, hz], i) => blip(M.call + at, hz, 0.12, 0.13, i * 0.3 - 0.3, 0.5));
@@ -261,6 +261,10 @@ if (MISSION) {
 		blip(at + SWITCH / 2, [1568, 1318, 1760][i], 0.13, 0.07, 0, 0.4);
 		if (i < 2) { const o = phasor(), q = phasor(); voice(dry, at + 0.2, 1.1, (t) => (o([196, 247][i]) + 0.5 * q([197.5, 249][i])) * Math.sin(Math.PI * t / 1.1) * (0.7 + 0.3 * Math.sin(TAU * [9, 15][i] * t)), 0.07, 0, 0.4); }
 	});
+	{ // the roll on the straight: air that swells and goes once round the head
+		const [a, b] = SPIN.map(on), L = b - a, f = svf('bp', 1.6), g = svf('lp', 3), s = saw();
+		voice(dry, a, L, (t) => { const k = t / L, e = Math.sin(Math.PI * k) ** 1.5; return (f(noise(), 500 + 3200 * e) * 1.1 + g(s(70 + 90 * e), 300 + 900 * e) * 0.35) * e; }, 0.5, (t) => Math.sin(TAU * t / L) * 0.9, 0.4);
+	}
 	// dossier: a hit, then every piece lands with a knock; stickers are stamped
 	impact(M.board, 0.8); riser(M.board, 0.9, 0.9); glitch(M.board);
 	TILES.forEach((d, i) => {
