@@ -20,6 +20,10 @@ import {MissionHud, type Routes} from './MissionHud.tsx';
 import timing from './narration-timing.json';
 import {NARRATION} from './narration.ts';
 import {StationHud} from '../station/StationHud.tsx';
+import {PlungeHud} from './PlungeHud.tsx';
+import {SelectHud} from './SelectHud.tsx';
+import {SurveyHud} from './SurveyHud.tsx';
+import {SELECT} from './select.ts';
 import {M, clock, rate, vision} from './timeline.ts';
 
 const site: Site = {...campus, audio: 'audio/mix-mission.wav'};
@@ -45,8 +49,8 @@ export const Mission = ({ssaa, subframes, hud, mode}: {ssaa: number; subframes: 
 		continueRender(handle);
 	}, [engine, frame, handle, T, card]);
 
-	const t = clock(Math.min(T, M.board - 1e-3)), riding = T >= M.ride && T < M.board, v = vision(T), board = T >= M.board && T < M.end;
-	const film = {frame, rate: riding ? rate(T) : 1, cam: riding ? 5 : 0, note: riding ? NOTE[v.k > 0.5 ? v.to : v.from] : ''};
+	const t = clock(Math.min(T, M.board - 1e-3)), riding = T >= M.ride && T < M.board && !(T >= M.survey && T < M.land), v = vision(T), board = T >= M.board && T < M.end;
+	const film = {frame, rate: riding ? rate(T) : 1, cam: riding ? (T < M.survey ? 5 : 6) : 0, note: riding ? NOTE[v.k > 0.5 ? v.to : v.from] : ''};
 	return (
 		<AbsoluteFill style={{background: '#000'}}>
 			<div style={{position: 'absolute', inset: 0}}>
@@ -55,10 +59,10 @@ export const Mission = ({ssaa, subframes, hud, mode}: {ssaa: number; subframes: 
 					<FilmClock.Provider value={film}>
 						{riding ? <Freeze frame={t * FPS}>{t < INSIDE ? <RideHud data={data.d} site={site} /> : <SearchHud site={site} />}</Freeze> : board ? (
 							<>
-								<div style={{position: 'absolute', inset: 0, color: INK, fontVariantNumeric: 'tabular-nums'}}><Chrome t={T} frame={frame} site={site} shot={11} name="DOSSIER" nameAt={M.board} hdg={-28} rows={[]} vis={() => 1} cross={false} /></div>
+								<div style={{position: 'absolute', inset: 0, color: INK, fontVariantNumeric: 'tabular-nums'}}><Chrome t={T} frame={frame} site={site} shot={12} name="DOSSIER" nameAt={M.board} hdg={-28} rows={[]} vis={() => 1} cross={false} /></div>
 								<Board />
 							</>
-						) : T >= M.station && T < M.ride ? <StationHud site={site} /> : T >= M.title && T < M.card ? <MissionHud data={data.d} site={site} routes={data.routes} /> : null}
+						) : T >= M.end && T < M.card ? <PlungeHud site={site} /> : T >= SELECT && T < M.land ? <SelectHud data={data.d} site={site} /> : T >= M.survey && T < SELECT ? <SurveyHud data={data.d} site={site} /> : T >= M.station && T < M.ride ? <StationHud site={site} /> : T >= M.title && T < M.station ? <MissionHud data={data.d} site={site} routes={data.routes} /> : null}
 					</FilmClock.Provider>
 				) : null}
 				{hud && data && mode === undefined ? <Call /> : null}

@@ -49,6 +49,12 @@ export const along = (s: number): [number, number] => {
 	return [pts[lo].x + (pts[hi].x - pts[lo].x) * k, pts[lo].z + (pts[hi].z - pts[lo].z) * k];
 };
 
+/** The way of the long film, which leaves out the round of the engineering buildings: from the gate straight to Building 1. */
+export const DIRECT_XZ: [number, number][] = (() => {
+	const i = pts.findIndex((p) => p.n === 'A'), j = pts.findIndex((p) => p.n === '1');
+	return [...LINE_XZ.slice(0, i + 1), [62, 11], [50, 15.5], [36, 18], [18, 18], [8, 16.5], [2, 11], [0, 2], [0, -12], [-2, -24], ...LINE_XZ.slice(j)];
+})();
+
 /** Smooth, never-backwards curve through [t, value] keys (Fritsch-Carlson). */
 export const monotone = (k: [number, number][]) => {
 	const n = k.length, d = k.slice(1).map((b, i) => (b[1] - k[i][1]) / (b[0] - k[i][0]));

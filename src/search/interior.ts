@@ -18,7 +18,7 @@ export class Interior {
 	private room: THREE.Object3D[] = [];
 	private own: Uniforms = {
 		uRoom: {value: 1}, uZone: {value: 0}, uTarget: {value: new THREE.Vector4(TARGET.u, TARGET.v, 0, 0)},
-		uBody: {value: -9}, uLock: {value: 0}, uSeen: {value: PEOPLE.map(() => 0)},
+		uBody: {value: -9}, uLock: {value: 0}, uHeat: {value: 0}, uSeen: {value: PEOPLE.map(() => 0)},
 	};
 	constructor(b1: ReturnType<typeof buildCity>, private u: Uniforms, mat: (v: string, f: string, o?: THREE.ShaderMaterialParameters) => THREE.ShaderMaterial,
 		add: (o: THREE.Object3D, order: number) => void, cast: (o: THREE.Object3D) => void) {
@@ -46,11 +46,22 @@ export class Interior {
 	}
 	/** Plain closed building. */
 	close() {
+		this.whole();
 		this.u.uPeel.value = 0;
 		for (const o of this.solid) o.visible = true;
 		for (const o of [...this.shell.flatMap((s) => s.o), ...this.room]) o.visible = false;
 	}
+	private whole() { this.own.uHeat.value = 0; this.shell.forEach(({cut}, i) => { cut.y = i === 3 ? 99 : (i + 1) * STOREY; }); }
+	/** Seen from the air with everything above `plane` taken away, the people as warm bodies. */
+	through({plane, zone, seen}: {plane: number; zone: number; seen: number[]}) {
+		this.whole(); this.u.uPeel.value = 0;
+		for (const o of [...this.solid]) o.visible = false;
+		this.shell.forEach(({cut, o}, i) => { cut.z = cut.w = 0; cut.y = Math.min(cut.y, plane); for (const x of o) x.visible = plane > i * STOREY + 0.05; });
+		for (const o of this.room) o.visible = true;
+		this.own.uZone.value = zone; this.own.uSeen.value = seen; this.own.uBody.value = -9; this.own.uLock.value = 0; this.own.uHeat.value = 1; (this.own.uTarget.value as THREE.Vector4).z = 0;
+	}
 	open(t: number, cam: THREE.PerspectiveCamera) {
+		this.whole();
 		const u = this.u, shot = shotOf(t).id;
 		const pose = searchPose(t);
 		applyPose(cam, pose);

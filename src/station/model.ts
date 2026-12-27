@@ -148,7 +148,7 @@ const WHO: [number, number, number, number][] = [
 	[-9, -3.4, UP, 90], [-4, 2.9, UP, 90], [-1, -2.2, UP, 90], [3.4, 2.7, UP, 80], [6.6, -1.75, UP, 90], [7.3, 1.7, UP, 90], [11.2, -1.73, UP, 90], [13, -5, UP, 180], [17.6, -3, UP, 0], [16.6, 2.4, UP, 0], [11.8, 6.4, UP, 0], [18.3, 7.6, UP, 180], [16, -11, UP, 180], [36, 11.8, 0, 90],
 ];
 export const buildCrowd = () => {
-	const pos: number[] = [], inf: number[] = [], rnd = mulberry(621);
+	const pos: number[] = [], inf: number[] = [], rnd = mulberry(7);
 	WHO.forEach(([a, b, y0, f0], id) => {
 		const f = (f0 * Math.PI) / 180, s = Math.sin(f), c = Math.cos(f), tall = 0.93 + rnd() * 0.12, step = 0.1 + rnd() * 0.16;
 		const cap = (p: number[], q: number[], r0: number, r1: number, flat = 1) => {

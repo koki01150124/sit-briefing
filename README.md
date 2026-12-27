@@ -66,15 +66,19 @@ COMP=Search ./render.sh render out/shonan-it-search.mp4 --concurrency=3 --crf=15
 | `white` | 白い未来。白い模型の街に黒い線とオレンジ |
 
 
-## 長い版(77秒)
+## 長い版(88秒)
 
 `out/shonan-it-mission.mp4`。21秒の「私を探す」版(標準の見た目)の前後に場面を足し、走行部分は時計を伸ばして使い回しています。
 
 - 時間割と時計の伸縮: `src/mission/timeline.ts`(`M` が場面の時刻、`KEYS` が21秒版との対応)
-- 冒頭のロゴ(ノイズで消える): `src/mission/Logos.tsx`。画像は `public/logo/lockup.png`
+- 冒頭のロゴ(まとめてフェードイン・フェードアウト): `src/mission/Logos.tsx`。画像は `public/logo/lockup.png`
 - 冒頭の通信画面: `src/mission/Call.tsx`(表示)、`call.ts`(乱れ、声の大きさ)。波形は音声から計算: `node scripts/build-levels.ts`(音声を作り直したら実行)
 - 上空の場面: `brief.ts`(カメラと状態)、`MissionHud.tsx`(表示)。資料ボード: `Board.tsx`、`tiles.ts`
 - 通りの直線での360度回転(33〜34.25秒): `src/search/ride.ts` の `SPIN`(21秒版の時計)。21秒版には入らない
+- 5つの学科棟を上空から順に照合して1号館を選ぶ場面(39.6〜57.75秒): `select.ts`(カメラ、建物を包む光、判定の時刻)、`SelectHud.tsx`
+- 選んだ1号館をロックして壁を透かす場面(50〜57秒): `xray.ts`(走査面、階の輪郭、熱源の時刻)、`TargetHud.tsx`。室内は `src/search/interior.ts` の `through`
+- 最後に本人のノートPCの画面へ突入してロゴへ抜ける場面(80.5〜84秒): `plunge.ts`(カメラ、画面の絵、画素)、`PlungeHud.tsx`
+- 大学に着いたときの上昇と壁を登るスキャン(35.75〜39.6秒): `survey.ts`(カメラ、光の帯)、`SurveyHud.tsx`(表示)。帯の見た目は `src/scene/shaders.ts` の `uBold`
 - 辻堂駅の構内(21.5〜27.5秒): `src/station/`。`path.ts`(通り道とカメラ)、`model.ts`(形、案内板、人)、`StationHud.tsx`(構内図)。元データ `station.json` は `node scripts/build-station.ts [Overpass の応答.json]` で作る(ファイルを渡さなければ Overpass API に問い合わせる)
 - 作り直す順: `node scripts/build-routes.ts` → `LITE=all node scripts/build-voice-gemini.ts use Vindemiatrix mission` → `node scripts/build-levels.ts` → `node scripts/build-audio.ts mission` → `./scripts/build-tiles.sh <作業フォルダ>` → `./render-mission.sh`
 - 音と画のずれの確認: `node scripts/check-sync-mission.ts`

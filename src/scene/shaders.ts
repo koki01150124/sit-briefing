@@ -26,6 +26,7 @@ float shadowAt(vec3 p, vec3 n){
 
 /** Surface response to the wave: sharp front, contour lines and a decaying wash. */
 export const scanSurface = /* glsl */ `
+uniform float uBold;            // 1 = broad band with a white edge that climbs the walls
 vec3 scanLight(vec3 p, float wall){
   vec3 o = vec3(0.0);
   for(int i=0;i<2;i++){
@@ -36,6 +37,13 @@ vec3 scanLight(vec3 p, float wall){
     float w = clamp(px*1.1, 0.55, 14.0);
     float front = smoothstep(-w, 0.0, f)*exp(-max(f,0.0)/w*0.8);
     float inside = step(0.0, f);
+    if(uBold>0.5 && i==0){
+      float q = max(f, 0.0), band = inside*exp(-q/46.0)*(1.0-smoothstep(120.0,170.0,q));
+      float ring = 1.0-smoothstep(0.0, max(0.9, px), abs(fract(f/11.0+0.5)-0.5)*11.0);
+      float edge = smoothstep(-px*1.2, 0.0, f)*exp(-q/max(3.2, px*1.6));
+      o += uScan[i].w*(HOT*band*(0.62 + 0.5*ring*(1.0-smoothstep(3.0,8.0,px))) + vec3(1.0,0.62,0.40)*edge*1.5);
+      continue;
+    }
     float fp = max(f, 0.0);            // exp() of a large negative f overflows to inf
     float wash = inside*exp(-fp/26.0);
     float body = inside*exp(-fp/7.0);

@@ -86,7 +86,7 @@ export const ridePose = (t: number, ahead = false): Pose => {
 	h.pos.y += Math.sin(t * 53) * 0.022 * shake;
 	const spin = ahead ? spinAt(t) : 0;
 	h.pos.y += 4.5 * Math.sin(Math.PI * spin) ** 2;
-	return {pos: h.pos, fov: lens(t), roll: roll + 360 * spin, target: h.pos.clone().add(V(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch)).multiplyScalar(10))};
+	return {pos: h.pos, fov: lens(t), roll: roll + (spin < 1 ? 360 * spin : 0), target: h.pos.clone().add(V(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch)).multiplyScalar(10))};
 };
 
 const peak = (t: number, at: number, i: number, o: number) => (t < at ? ramp(t, at - i, at) : 1 - ramp(t, at, at + o));

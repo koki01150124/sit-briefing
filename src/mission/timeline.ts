@@ -1,6 +1,6 @@
 /**
- * Timeline of the long film (77 s): logos, comm call, briefing from the air, dive, the station from the inside, the ride of the search film with its clock
- * stretched, a dossier of the find, the logo card. `clock` maps film time to the time of the 21 s search film,
+ * Timeline of the long film (88 s): logos, comm call, briefing from the air, dive, the station from the inside, the ride of the search film with its clock
+ * stretched, a dossier of the find, the plunge into the laptop screen, the logo card. `clock` maps film time to the time of the 21 s search film,
  * so the ride, its HUD and the room are reused as they are.
  */
 import {CUE as RIDE} from '../search/timeline.ts';
@@ -8,7 +8,7 @@ import {monotone} from '../search/route.ts';
 
 /** The logos, then the comm call; everything after them keeps its distance from the title. */
 export const M = {
-	/** the three logos come up, hold, and are lost in static until the line opens */
+	/** the three logos fade in, hold, and fade out before the line opens */
 	logo: 0.1, logoOut: 2, call: 3,
 	/** the line opens, the link stands, one sentence, then the screen clears */
 	open: 3.35, linked: 4.3, leave: 6.15,
@@ -17,14 +17,17 @@ export const M = {
 	/** through the station on foot: platform, gates, south exit */
 	station: 21.5,
 	ride: 27.5, launch: 29.5, thermal: 31, night: 32.5, normal: 34,
-	checks: [36.5, 39, 41, 43, 45.5], lift: 49, room: 52.5, person: 56.5, locked: 58.5, pulse: 60.25,
-	board: 62, end: 70.5, card: 73, total: 77,
+	/** up from the gate, the scan climbs the campus; then the five programmes' buildings are scanned from the air, Building 1 is chosen, locked on (`target`) and seen through (`xray`), down to it */
+	survey: 35.75,
+	checks: [40.5, 42, 43.5, 45, 47.5], chosen: 48.5, acquire: 50, target: 51, xray: 52, drop: 56, land: 57.75, lift: 59, room: 62.5, person: 66.5, locked: 68.5, pulse: 70.25,
+	board: 72,
+	/** into the laptop screen, then the logos */
+	end: 80.5, card: 84, total: 88,
 };
-/** [film time, search film time]: fast between the buildings, slow in front of them. */
+/** [film time, search film time]: in the air (M.survey to M.land) it only has to bring the ride from the gate to Building 1. */
 const KEYS: [number, number][] = [
-	[M.ride, 0], [M.launch, RIDE.cut2], [M.checks[0] - 0.02, RIDE.checks[0] - 0.02], [M.checks[0], RIDE.checks[0]], [M.checks[0] + 1.75, RIDE.checks[0] + 0.62],
-	...[1, 2, 3].flatMap((i): [number, number][] => [[M.checks[i], RIDE.checks[i]], [M.checks[i] + 1.4, RIDE.checks[i] + 0.6]]),
-	[M.checks[4], RIDE.checks[4]], [M.checks[4] + 2, RIDE.checks[4] + 0.7], [M.lift, RIDE.lift], [M.lift + 2, RIDE.lift + 0.95], [M.room, RIDE.cut5], [M.person, RIDE.cut6], [M.locked, RIDE.locked], [M.pulse, RIDE.pulse], [M.board, 17.35],
+	[M.ride, 0], [M.launch, RIDE.cut2], [M.night - 0.2, 3.43], [M.night + 0.5, 3.745], [M.normal + 0.26, 4.285], [M.survey, 5.03], [M.checks[0], 5.45], [M.drop - 0.5, 9.95], [M.land, 10.2],
+	[M.lift, RIDE.lift], [M.lift + 2, RIDE.lift + 0.95], [M.room, RIDE.cut5], [M.person, RIDE.cut6], [M.locked, RIDE.locked], [M.pulse, RIDE.pulse], [M.board, 17.35],
 ];
 export const clock = monotone(KEYS);
 /** Film time at which the search film reaches a moment. */

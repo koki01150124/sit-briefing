@@ -8,6 +8,7 @@ import type {CityData} from '../scene/city.ts';
 import {type Site, latLon} from '../sites/types.ts';
 import {FPS, HEIGHT, WIDTH, clamp01, easeOut, lerp, ramp, smooth} from '../timeline.ts';
 import {CHECKS, STATION, VERDICT, rideGlitch, ridePose, rideState, speedAt, spinAt, volumesOf} from './ride.ts';
+import {DIRECT_XZ} from './route.ts';
 import {CUE, SHOTS} from './timeline.ts';
 
 const NAMES: Record<number, string> = {1: 'TSUJIDO STATION', 2: 'HIGH SPEED TRANSIT', 3: 'CAMPUS SEARCH'};
@@ -21,7 +22,7 @@ const hull = (q: V2[]) => {
 };
 
 /** Brackets and outline on the building being checked. */
-const Check = ({t, i, vols, project}: {t: number; i: number; vols: {p: number[]; h: number}[]; project: (x: number, y: number, z: number) => V2}) => {
+export const Check = ({t, i, vols, project}: {t: number; i: number; vols: {p: number[]; h: number}[]; project: (x: number, y: number, z: number) => V2}) => {
 	const c = CHECKS[i], done = t >= c.at + VERDICT, hot = !!c.hit, col = hot && done ? HOT : INK;
 	const ring = (p: number[], y: number) => { const o: V2[] = []; for (let j = 0; j < p.length; j += 2) o.push(project(p[j], y, p[j + 1])); return o; };
 	const v = vols.map((b) => ({roof: ring(b.p, b.h), base: ring(b.p, 0)})), all = v.flatMap((b) => [...b.roof, ...b.base]);
@@ -53,7 +54,7 @@ const Check = ({t, i, vols, project}: {t: number; i: number; vols: {p: number[];
 };
 
 /** Everything checked so far, readable for the whole campus part. */
-const List = ({t}: {t: number}) => (
+export const List = ({t}: {t: number}) => (
 	<Abs style={{right: M, top: 150, width: 420, opacity: blinkIn(t, CUE.checks[0] - 0.2)}}>
 		<div style={{position: 'absolute', inset: '-8px -10px -12px -16px', background: 'rgba(2,5,10,0.7)', zIndex: -1}} />
 		{CHECKS.map((c, i) => {
@@ -72,7 +73,7 @@ const List = ({t}: {t: number}) => (
 );
 
 /** Route from the station; closes in on the campus on arrival. */
-const Route = ({t, data, pos}: {t: number; data: CityData; pos: THREE.Vector3}) => {
+const Route = ({t, data, pos, long}: {long: boolean; t: number; data: CityData; pos: THREE.Vector3}) => {
 	const S = 232, z = smooth(ramp(t, 4.8, 5.4)), span = lerp(1650, 330, z), cx = lerp(-150, 5, z), cz = lerp(-650, 20, z), k = S / span;
 	const st = useMemo(() => ({
 		major: data.roads.filter((r) => r.c === 2).map((r) => path(r.p)).join(''), rail: data.rails.map((r) => path(r)).join(''),
@@ -80,7 +81,7 @@ const Route = ({t, data, pos}: {t: number; data: CityData; pos: THREE.Vector3}) 
 	}), [data]);
 	const s = rideState(t).scan[0];
 	const trail = useMemo(() => Array.from({length: 400}, (_, i) => { const p = ridePose((i / 399) * CUE.cut4).pos; return [p.x, p.z]; }), []);
-	const n = Math.floor((t / CUE.cut4) * 399);
+	const n = Math.floor((t / CUE.cut4) * 399), from = Math.ceil((CUE.checks[4] / CUE.cut4) * 399), way = long && t > CUE.checks[4] ? [...DIRECT_XZ, ...trail.slice(from, n + 1)] : trail.slice(0, n + 1); // the long film flies over the campus
 	return (
 		<svg width={S} height={S} style={{display: 'block'}}>
 			<defs><clipPath id="route"><rect width={S} height={S} /></clipPath></defs>
@@ -90,7 +91,7 @@ const Route = ({t, data, pos}: {t: number; data: CityData; pos: THREE.Vector3}) 
 				<path d={st.site} stroke={INK} strokeOpacity={0.6} strokeWidth={1.2 / k} /><path d={st.all} fill={INK} fillOpacity={0.16} />
 				{CHECKS.map((c, i) => (t >= c.at ? <path key={i} d={st.b[i]} fill={c.hit && t > c.at + VERDICT ? HOT : INK} fillOpacity={t > c.at + VERDICT && !c.hit ? 0.45 : 0.95} /> : null))}
 				{s.z > 0 ? <circle cx={s.x} cy={s.y} r={s.z} stroke={HOT} strokeWidth={2 / k} /> : null}
-				<path d={`M${[...trail.slice(0, n + 1), [pos.x, pos.z]].map((p) => p.join(' ')).join('L')}`} stroke={HOT} strokeWidth={2.2 / k} />
+				<path d={`M${[...way, [pos.x, pos.z]].map((p) => p.join(' ')).join('L')}`} stroke={HOT} strokeWidth={2.2 / k} />
 				<circle cx={STATION[0]} cy={STATION[1]} r={4 / k} fill={INK} /><circle cx={pos.x} cy={pos.z} r={4.5 / k} fill={HOT} />
 			</g></g>
 			<rect x={0.75} y={0.75} width={S - 1.5} height={S - 1.5} fill="none" stroke={DIM} strokeWidth={1.5} />
@@ -123,7 +124,7 @@ export const RideHud = ({data, site}: {data: CityData; site: Site}) => {
 				{shot.id === 3 ? <div style={{fontFamily: MONO, fontSize: 15, lineHeight: '24px', color: DIM}}>SHONAN INST. OF TECH.</div> : (
 					<div style={{position: 'relative', width: 240, height: 24}}><div style={{position: 'absolute', top: 9, left: 0, right: 0, height: 5, background: HAIR}} /><div style={{position: 'absolute', top: 9, left: 0, width: 240 * bar, height: 5, background: HOT}} /></div>)}
 			</Abs>
-			<Abs style={{right: M, bottom: 84, opacity: vis(0.3)}}><Route t={t} data={data} pos={pose.pos} /></Abs>
+			<Abs style={{right: M, bottom: 84, opacity: vis(0.3)}}><Route t={t} data={data} pos={pose.pos} long={long} /></Abs>
 			{shot.id === 1 ? <Callout t={t} at={0.3} p={project(STATION[0], 12, STATION[1] + 20)} dx={170} dy={-170} jp="辻堂駅" en="TSUJIDO STATION" sub="SEARCH START" hot /> : null}
 			{shot.id === 2 ? <Callout t={t} at={2.75} until={4.2} p={project(0, 18, 10)} dx={190} dy={-150} jp="湘南工科大学" en="CAMPUS" sub={`RANGE ${pad(left, 4)} m`} hot /> : null}
 			{shot.id === 2 && !(film && project(131, 9, -45).y < 350) ? <Callout t={t} at={4.2} until={4.9} p={project(131, 9, -45)} dx={90} dy={-190} jp="正門・本館" en="MAIN GATE" /> : null}

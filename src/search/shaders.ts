@@ -44,7 +44,7 @@ void main(){
 }`;
 
 export const peopleVert = common + /* glsl */ `
-attribute vec2 aS; uniform vec2 uRes; uniform float uPx, uBody, uLock; uniform float uSeen[7]; varying vec3 vC;
+attribute vec2 aS; uniform vec2 uRes; uniform float uPx, uBody, uLock, uHeat; uniform float uSeen[7]; varying vec3 vC;
 void main(){
   int id = int(aS.y+0.5); float seen = 0.0; for(int i=0;i<7;i++) if(i==id) seen = uSeen[i];
   float me = step(5.5, aS.y);
@@ -53,7 +53,7 @@ void main(){
   float ppm = projectionMatrix[1][1]*uRes.y*0.5/max(c.w,0.1);
   float want = 0.017*ppm; float s = clamp(want, uPx*1.15, uPx*3.6);
   vec3 cool = vec3(0.60,0.78,1.0)*0.55, hot = vec3(1.0,0.34,0.08)*1.05;
-  vec3 col = mix(cool, hot, me*uLock);
+  vec3 col = mix(cool, hot*(1.0+uHeat), max(me*uLock, uHeat));
   col *= 0.55+0.75*fract(aS.x*37.0) + 0.25*sin(uTime*7.0+aS.x*60.0);
   float band = exp(-abs(position.y-uBody)*26.0)*me; col += vec3(1.0,0.42,0.12)*band*2.6;
   col += vec3(1.0,0.45,0.15)*(1.0-smoothstep(1.0,1.35,seen))*step(seen,1.34)*0.6;   // still warm from the wave

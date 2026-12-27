@@ -78,23 +78,22 @@ export const MissionHud = ({data, site, routes}: {data: CityData; site: Site; ro
 	const cam = useMemo(() => new THREE.PerspectiveCamera(40, WIDTH / HEIGHT, 1, 7000), []), pose = briefPose(t + 0.2 / FPS);
 	applyPose(cam, pose);
 	const project = makeProjector(cam), dir = pose.target.clone().sub(pose.pos).normalize(), [la, lo] = latLon(site.lat, site.lon, pose.pos.x, pose.pos.z);
-	const g = briefGlitch(t), vis = (at: number) => blinkIn(t, at) * (g > 0.5 && frame % 2 ? 0.55 : 1), end = t >= M.end;
+	const g = briefGlitch(t), vis = (at: number) => blinkIn(t, at) * (g > 0.5 && frame % 2 ? 0.55 : 1);
 	const rows: [string, string][] = [['LAT', la], ['LON', lo], ['ALT', `${pose.pos.y.toFixed(1)} m`], ['PITCH', `${((Math.asin(dir.y) * 180) / Math.PI).toFixed(1)}°`]];
-	const name = end ? 'BRIEFING END' : t < M.map ? 'BRIEFING' : t < M.routes ? 'DATA LAYERS' : t < M.dive ? 'ROUTE SELECT' : 'DESCENT', at = end ? M.end : t < M.map ? M.title : t < M.routes ? M.map : t < M.dive ? M.routes : M.dive;
+	const name = t < M.map ? 'BRIEFING' : t < M.routes ? 'DATA LAYERS' : t < M.dive ? 'ROUTE SELECT' : 'DESCENT', at = t < M.map ? M.title : t < M.routes ? M.map : t < M.dive ? M.routes : M.dive;
 	const [mx, mz] = along(mark('gate') * 0.55), top = t < M.dive;
 	return (
 		<div style={{position: 'absolute', inset: 0, transform: `translateX(${g > 0.05 ? Math.sin(frame * 91.7) * g * 14 : 0}px)`, color: INK, fontVariantNumeric: 'tabular-nums', textShadow: '0 0 6px rgba(0,0,0,0.9), 0 0 2px rgba(0,0,0,0.9)'}}>
-			<Chrome t={t} frame={frame} site={site} shot={end ? 12 : t < M.map ? 1 : t < M.routes ? 2 : t < M.dive ? 3 : 4} name={name} nameAt={at} hdg={(Math.atan2(dir.x, -dir.z) * 180) / Math.PI} rows={rows} vis={vis} cross={false} />
+			<Chrome t={t} frame={frame} site={site} shot={t < M.map ? 1 : t < M.routes ? 2 : t < M.dive ? 3 : 4} name={name} nameAt={at} hdg={(Math.atan2(dir.x, -dir.z) * 180) / Math.PI} rows={rows} vis={vis} cross={false} />
 			{t < M.map ? <Title t={t} at={M.title} small="OBJECTIVE" big="PERSON SEARCH" sub="辻堂駅から、AI R&D Center まで" /> : null}
-			{end ? <Title t={t} at={M.end + 0.15} small="TARGET FOUND" big="SEARCH BRIEFING" sub="END" size={132} /> : null}
-			{t >= M.map && !end ? <Layers t={t} data={data} /> : null}
-			{t >= M.routes && !end ? <Choice t={t} routes={routes} /> : null}
+			{t >= M.map ? <Layers t={t} data={data} /> : null}
+			{t >= M.routes ? <Choice t={t} routes={routes} /> : null}
 			{t >= M.map && top ? <>
 				<Callout t={t} at={M.roads + 0.5} p={project(0, 18, 0)} dx={150} dy={-130} jp="湘南工科大学" en="DESTINATION" hot={t >= M.choose} />
 				<Callout t={t} at={t < M.routes ? M.rails + 0.7 : M.routes} until={t < M.routes ? M.coast - 0.9 : 99} p={project(STATION[0], 12, STATION[1])} dx={130} dy={-30} jp="辻堂駅" en="START" hot={t >= M.choose} />
 				<Callout t={t} at={M.choose + 0.15} p={project(mx, 4, mz)} dx={190} dy={60} jp="歩く道" en="ROUTE 1" sub="1.5 km" hot />
 			</> : null}
-			{!top && !end ? <Callout t={t} at={M.dive + 0.1} until={M.station - 0.15} p={project(STATION[0], 9, STATION[1] + 14)} dx={170} dy={-150} jp="辻堂駅" en="TSUJIDO STATION" sub={`ALT ${pad(pose.pos.y, 4)} m`} hot /> : null}
+			{!top ? <Callout t={t} at={M.dive + 0.1} until={M.station - 0.15} p={project(STATION[0], 9, STATION[1] + 14)} dx={170} dy={-150} jp="辻堂駅" en="TSUJIDO STATION" sub={`ALT ${pad(pose.pos.y, 4)} m`} hot /> : null}
 		</div>
 	);
 };

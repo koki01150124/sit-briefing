@@ -15,7 +15,10 @@ import * as missionCues from '../src/mission/cues.ts';
 import * as missionVoice from '../src/mission/narration.ts';
 import {FAULTS} from '../src/mission/call.ts';
 import {TILES} from '../src/mission/tiles.ts';
+import {S as SURVEY, reached} from '../src/mission/survey.ts';
 import {M, SWITCH, clock, rate} from '../src/mission/timeline.ts';
+import {JUDGE} from '../src/mission/select.ts';
+import {TICKS, seenFrom} from '../src/mission/xray.ts';
 import {AT} from '../src/station/path.ts';
 import * as baseTime from '../src/timeline.ts';
 import {DURATION, ramp} from '../src/timeline.ts';
@@ -184,7 +187,7 @@ if (SEARCH) {
 	});
 	// verdicts: low double tone = no, rising triple = signal
 	checks.forEach((c, i) => {
-		const at = MISSION ? on(searchOwn.CUE.checks[i] + VERDICT) : c + VERDICT;
+		const at = MISSION ? c + JUDGE : c + VERDICT;
 		if (i < 4) { blip(at, 392, 0.12, 0.07, 0.3, 0.2); blip(at + 0.09, 311, 0.12, 0.1, 0.3, 0.2); } else [1175, 1568, 1975].forEach((hz, j) => blip(at + j * 0.075, hz, 0.18, 0.08, 0.2, 0.45));
 	});
 	// double time: extra kick on the half beat and a running 16th hat while searching outside and in the room
@@ -215,9 +218,8 @@ if (SEARCH) {
 	}
 }
 if (MISSION) {
-	// logos: one soft chord as they fade in together, then the signal is lost: static that swells, stutters and thins out
+	// logos: one soft chord that rises and dies away with them
 	[587.33, 880, 1174.66].forEach((hz, i) => { const a = phasor(), b = phasor(); voice(dry, M.logo + 0.1, 1.9, (t) => (a(hz) + 0.35 * b(hz * 2.003) * Math.exp(-t * 4)) * Math.min(1, t / 0.25) * Math.exp(-t * 2.4), 0.09, (i - 1) * 0.4, 0.8); });
-	{ const f = svf('bp', 0.7), L = M.call - M.logoOut; let h = 0; voice(dry, M.logoOut, L, (t, i) => { const k = t / L; if (i % Math.round(3 + 40 * k) === 0) h = noise(); return f(h, 5200 - 3600 * k) * Math.sin(Math.PI * k ** 0.7) * (Math.floor(t * 30) % 3 === 1 ? 0.35 : 1); }, 0.4, (t) => 0.4 * Math.sin(t * 9), 0.2); }
 	// comm call: the line opens, static, the names are typed; faults tear it; it closes as the screen clears
 	[[0.08, 740], [0.2, 988], [0.32, 1480]].forEach(([at, hz], i) => blip(M.call + at, hz, 0.12, 0.13, i * 0.3 - 0.3, 0.5));
 	{ const f = svf('bp', 0.8), g = svf('bp', 2.5); voice(dry, M.call + 0.3, M.title - M.call - 0.35, (t) => (f(noise(), 2400) * 0.5 + g(noise(), 900 + 300 * Math.sin(t * 5)) * 0.4) * (0.35 + 0.65 * Math.exp(-t * 2.2)) * (rnd() > 0.9993 ? 4 : 1), 0.06, 0, 0.1); }
@@ -261,6 +263,21 @@ if (MISSION) {
 		blip(at + SWITCH / 2, [1568, 1318, 1760][i], 0.13, 0.07, 0, 0.4);
 		if (i < 2) { const o = phasor(), q = phasor(); voice(dry, at + 0.2, 1.1, (t) => (o([196, 247][i]) + 0.5 * q([197.5, 249][i])) * Math.sin(Math.PI * t / 1.1) * (0.7 + 0.3 * Math.sin(TAU * [9, 15][i] * t)), 0.07, 0, 0.4); }
 	});
+	{ // over the campus: pulled up, the wave runs out and climbs, a note per building
+		const A = M.survey, f = svf('bp', 1.3), g = svf('bp', 1.3), s = saw(), h = svf('lp', 3);
+		voice(dry, A, 1.5, (t) => { const k = t / 1.5; return (f(noise(), 500 + 3600 * k) + h(s(60 * 2 ** (1.6 * k)), 300 + 1500 * k) * 0.4) * Math.sin(Math.PI * k ** 0.8) ** 1.3; }, 0.42, (t) => 0.5 - t * 0.6, 0.4);
+		impact(A + SURVEY.scan, 0.6); scanSweep(A + SURVEY.scan, SURVEY.sweep, 1, 0.5);
+		for (let i = 0; i < 11; i++) blip(A + reached(110 - i * 21, 15, 20), [587, 698, 880, 1047, 1175][i % 5] * (i > 5 ? 2 : 1), 0.08, 0.07, 0.6 - i * 0.12, 0.6);
+		// Building 1 is chosen: a hit under the chime, a rising hum, then the drop
+		impact(M.chosen, 0.7); { const o = phasor(), q = phasor(), L = M.acquire - M.chosen; voice(dry, M.chosen, L, (t) => (o(147) + 0.6 * q(220.5)) * Math.sin(Math.PI * t / L) * (0.75 + 0.25 * Math.sin(TAU * 8 * t)), 0.08, 0, 0.5); }
+		// the lock: three beeps and a double note; the look through the walls: a hum that sinks with the plane, a ping per warm body, a shimmer while it stands
+		TICKS.forEach((at, i) => { blip(at, 1320 + i * 220, 0.09, 0.16, 0, 0.3); tick(at, 0.25, 0); });
+		impact(M.target, 0.95); glitch(M.target); blip(M.target, 1975, 0.1, 0.16, 0, 0.4); blip(M.target + 0.1, 1975, 0.22, 0.16, 0, 0.5);
+		impact(M.xray, 0.6); { const q = svf('bp', 5), n = svf('bp', 1.4), s1 = saw(), L = 1.45; voice(dry, M.xray, L, (t) => { const k = t / L; return (q(s1(82), 3200 * 2 ** (-3.2 * k)) * 1.2 + n(noise(), 5200 - 4300 * k) * 0.35) * Math.sin(Math.PI * k ** 0.7) ** 0.8; }, 0.4, (t) => 0.5 * Math.sin(t * 4), 0.4); }
+		seenFrom.forEach((at, i) => blip(at, [1175, 1319, 1480, 1568, 1760, 1975, 2349][i], 0.16, 0.09, -0.6 + i * 0.2, 0.7));
+		{ const a = phasor(), b = phasor(), A2 = M.xray + 1.4, L = M.drop - A2; voice(dry, A2, L, (t) => (a(294) + 0.7 * b(441.5)) * Math.sin(Math.PI * t / L) * (0.7 + 0.3 * Math.sin(TAU * 6 * t)), 0.06, 0, 0.6); }
+		{ const L = M.land - M.drop; voice(dry, M.drop, L, (t) => { const k = t / L; return g(noise(), 4200 - 3300 * k) * k ** 1.2 * (1 - k ** 12); }, 0.55, (t) => t * 0.35 - 0.3, 0.3); }
+	}
 	{ // the roll on the straight: air that swells and goes once round the head
 		const [a, b] = SPIN.map(on), L = b - a, f = svf('bp', 1.6), g = svf('lp', 3), s = saw();
 		voice(dry, a, L, (t) => { const k = t / L, e = Math.sin(Math.PI * k) ** 1.5; return (f(noise(), 500 + 3200 * e) * 1.1 + g(s(70 + 90 * e), 300 + 900 * e) * 0.35) * e; }, 0.5, (t) => Math.sin(TAU * t / L) * 0.9, 0.4);
@@ -273,8 +290,11 @@ if (MISSION) {
 		if (!stamp) blip(at + 0.02, 1175 + (i % 4) * 196, 0.06, 0.05, pan, 0.4);
 	});
 	for (let i = 0; i < 24; i++) blip(M.board + TILES[5] + 0.25 + i * 0.05, 440 + i * 40, 0.03, 0.03, 0, 0.2); // the bars grow
-	// end title
-	impact(M.end, 0.8); riser(M.end, 0.8, 0.7); glitch(M.end);
+	// the last shot: keys, then a pull that climbs faster and faster and is cut off at the glass
+	impact(M.end, 0.6); glitch(M.end);
+	for (let i = 0; i < 22; i++) tick(M.end + 0.25 + i * 0.075 + 0.03 * rnd(), 0.09 + 0.06 * rnd(), rnd() * 0.5 - 0.25);
+	[0.3, 0.6, 0.9].forEach((d, i) => blip(M.end + d, 880 + i * 220, 0.08, 0.07, 0, 0.4));
+	{ const L = M.card - M.end - 0.75, f = svf('bp', 1.2), g = svf('lp', 3), s = saw(), s2 = saw(); voice(dry, M.end + 0.65, L, (t) => { const k = t / L, hz = 55 * 2 ** (3.4 * k * k); return (f(noise(), 400 + 6200 * k * k) * 0.9 + g(s(hz) + s2(hz * 1.007), 250 + 3600 * k * k) * 0.35) * k ** 1.7; }, 0.55, (t) => Math.sin(t * (3 + 5 * t / L)) * 0.35, 0.35); }
 }
 if (CAMPUS) {
 	// logo card: soft low swell, then one note per mark

@@ -10,10 +10,14 @@ import {ridePose, rideGlitch, rideState, rushAt} from '../search/ride.ts';
 import {Station} from '../station/index.ts';
 import stationData from '../station/station.json' with {type: 'json'};
 import {INSIDE as CUE_INSIDE} from '../search/timeline.ts';
-import {LINE_XZ} from '../search/route.ts';
+import {DIRECT_XZ, LINE_XZ} from '../search/route.ts';
 import {peel, routeFrag} from '../search/shaders.ts';
 import {briefGlitch, briefPose, briefState} from '../mission/brief.ts';
 import {patchVision, postFrag, postVert, wayFrag, wayVert} from '../mission/shaders.ts';
+import {Laptop, plungeFade, plungePose, plungeRush} from '../mission/plunge.ts';
+import {Picks, SELECT, selectPose, selectState} from '../mission/select.ts';
+import {Xray, xrayState} from '../mission/xray.ts';
+import {CLIMB, surveyPose, surveyState} from '../mission/survey.ts';
 import {M, clock, rate, vision} from '../mission/timeline.ts';
 import {along, mark} from '../search/route.ts';
 
@@ -44,6 +48,9 @@ export class CityRenderer {
 	private dotGeo = new THREE.BufferGeometry();
 	private interior?: Interior;
 	private station?: Station;
+	private laptop?: Laptop;
+	private picks?: Picks;
+	private xray?: Xray;
 	private look?: Look;
 	private mirror = new THREE.PerspectiveCamera();
 	/** Fronts of the map layers, free of each other while the map is built. */
@@ -79,7 +86,7 @@ export class CityRenderer {
 			uTime: {value: 0}, uRise: {value: 1e6}, uMap: {value: 1e6}, uGain: {value: 1}, uClimb: {value: 1}, uFog: {value: 0.001}, uLine: {value: 0.4},
 			uScan: {value: [new THREE.Vector4(), new THREE.Vector4()]}, uCam: {value: new THREE.Vector3()}, uSun: {value: this.sun},
 			uShadow: {value: this.rtShadow.depthTexture}, uShadowMat: {value: new THREE.Matrix4()}, uTexel: {value: 1 / SHADOW},
-			uRes: {value: new THREE.Vector2(w, h)}, uPx: {value: opt.ssaa}, uPeel: {value: 0},
+			uRes: {value: new THREE.Vector2(w, h)}, uPx: {value: opt.ssaa}, uPeel: {value: 0}, uBold: {value: 0},
 		};
 		const mat = (v: string, f: string, o: THREE.ShaderMaterialParameters = {}) => {
 			const m = new THREE.ShaderMaterial({vertexShader: v, fragmentShader: patchFrag(f, look), side: THREE.DoubleSide, ...o});
@@ -104,6 +111,9 @@ export class CityRenderer {
 			const b = buildCity(data, (i) => covers.has(i)), solid = [new THREE.Mesh(b.geo, mat(S.cityVert, S.cityFrag)), new THREE.Mesh(b.lines, own(mat(S.lineVert, S.lineFrag, {transparent: true, depthWrite: false}), {uMap: L.base, uRise: L.edges}))];
 			add(this.scene, solid[0], 0); add(this.scene, solid[1], 3); add(this.shadowScene, new THREE.Mesh(b.geo, mat(S.cityVert, S.depthFrag)), 0);
 			this.station = new Station(solid, this.u, mat, (o, n) => add(this.scene, o, n));
+			this.laptop = new Laptop(this.u, mat, (o, n) => add(this.scene, o, n));
+			this.picks = new Picks(data, this.u, mat, (o, n) => add(this.scene, o, n));
+			this.xray = new Xray(data, this.u, mat, (o, n) => add(this.scene, o, n));
 		}
 
 		const ground = new THREE.PlaneGeometry(12000, 12000);
@@ -123,7 +133,7 @@ export class CityRenderer {
 			add(this.flat, new THREE.Mesh(ribbons(data.roads.filter((r) => r.c === c), 0), own(mat(S.flatVert, S.roadFrag, noDepth), {uMap: L.roads})), 1 + c));
 		add(this.flat, new THREE.Mesh(ribbons(data.rails.map((p) => ({p, w: 3.4, c: 0})), 0), own(mat(S.flatVert, S.railFrag, noDepth), {uMap: L.rails})), 5);
 
-		if (cut !== undefined) add(this.flat, new THREE.Mesh(ribbons([{p: LINE_XZ.flat(), w: 3, c: 0}], 0), mat(S.flatVert, routeFrag, {...noDepth, transparent: true, blending: THREE.AdditiveBlending})), 6);
+		if (cut !== undefined) add(this.flat, new THREE.Mesh(ribbons([{p: (opt.routes ? DIRECT_XZ : LINE_XZ).flat(), w: 3, c: 0}], 0), mat(S.flatVert, routeFrag, {...noDepth, transparent: true, blending: THREE.AdditiveBlending})), 6);
 
 		const glow = {transparent: true, depthWrite: false, blending: THREE.AdditiveBlending};
 		add(this.scene, new THREE.Mesh(city.lines, own(mat(S.lineVert, open(S.lineFrag), {transparent: true, depthWrite: false}), {uMap: L.base, uRise: L.edges})), 3);
@@ -241,7 +251,7 @@ export class CityRenderer {
 		const t0 = frame / FPS;
 		const shot = shotAt(t0).id;
 		const def = SHOTS.find((s) => s.id === shot)!;
-		this.interior?.close(); this.station?.close();
+		this.interior?.close(); this.station?.close(); this.laptop?.show(null); this.picks?.show(null); this.xray?.show(null);
 		const fade = t0 >= OUTRO.start ? ramp(t0, OUTRO.start, OUTRO.start + 0.6) * (1 - ramp(t0, OUTRO.fade, OUTRO.end - 0.05)) : t0 >= CUE.blackout ? 0 : ramp(t0, 0, 0.3);
 		this.expose(frame, def.end, (t) => { this.world(t, shot); if (this.look?.cardFog) this.u.uFog.value *= this.look.cardFog; }, () => this.shadow(this.site.shadow[shot]), glitchAt(t0), fade);
 	}
@@ -279,8 +289,46 @@ export class CityRenderer {
 			this.expose(frame, M.ride - 1e-3, (T) => { st.open(T, this.cam); this.traffic(T); }, () => this.shadow(rideState(0).shadow), briefGlitch(T0), 1, st.rush(T0));
 			return;
 		}
-		this.station?.close();
-		if (T0 >= M.ride && T0 < M.end) {
+		this.station?.close(); this.laptop?.show(null); this.picks?.show(null); this.xray?.show(null);
+		if (T0 >= M.end) {
+			const int = this.interior!, room = clock(M.board) - 1e-3;
+			this.expose(frame, M.card - 1e-3, (T) => {
+				u.uRise.value = u.uMap.value = 1e6; int.open(room, this.cam); this.laptop!.show(T);
+				applyPose(this.cam, plungePose(T)); this.cam.near = 0.002; this.cam.far = 600; this.cam.updateProjectionMatrix();
+				u.uTime.value = T; u.uCam.value.copy(this.cam.position); u.uScan.value[0].set(0, 0, -1, 0); u.uScan.value[1].set(0, 0, -1, 0);
+				this.traffic(T);
+			}, () => this.shadow([20, -70, 260]), briefGlitch(T0), plungeFade(T0), plungeRush(T0));
+			return;
+		}
+		if (T0 >= SELECT && T0 < M.land) {
+			this.interior!.close();
+			this.expose(frame, M.land - 1e-3, (T) => {
+				const s = selectState(T), x = xrayState(T);
+				if (x) this.interior!.through(x); else this.interior!.close();
+				this.xray!.show(x ? x.plane : null);
+				applyPose(this.cam, selectPose(T)); this.cam.near = 0.2; this.cam.updateProjectionMatrix(); this.picks!.show(T);
+				u.uTime.value = clock(T) + M.ride; u.uCam.value.copy(this.cam.position); u.uRise.value = u.uMap.value = 1e6;
+				u.uFog.value = s.fog; u.uLine.value = s.line; u.uGain.value = s.gain; u.uClimb.value = s.climb; u.uBold.value = s.bold;
+				u.uScan.value[0].copy(s.scan); u.uScan.value[1].set(0, 0, -1, 0);
+				this.traffic(T);
+			}, () => this.shadow(selectState(T0).shadow), 0, 1, selectState(T0).rush);
+			u.uBold.value = 0;
+			return;
+		}
+		if (T0 >= M.survey && T0 < SELECT) {
+			this.interior!.close();
+			this.expose(frame, SELECT - 1e-3, (T) => {
+				const s = surveyState(T);
+				applyPose(this.cam, surveyPose(T)); this.cam.near = 0.2; this.cam.updateProjectionMatrix();
+				u.uTime.value = clock(T) + M.ride; u.uCam.value.copy(this.cam.position); u.uRise.value = u.uMap.value = 1e6;
+				u.uFog.value = s.fog; u.uLine.value = s.line; u.uGain.value = s.gain; u.uClimb.value = CLIMB; u.uBold.value = s.bold;
+				u.uScan.value[0].copy(s.scan); u.uScan.value[1].set(0, 0, -1, 0);
+				this.traffic(T);
+			}, () => this.shadow(surveyState(T0).shadow), 0, 1, surveyState(T0).rush);
+			u.uBold.value = 0;
+			return;
+		}
+		if (T0 >= M.ride) {
 			const t0 = clock(Math.min(T0, M.board)), inside = t0 >= CUE_INSIDE, int = this.interior!, end = inside ? int.shotEnd(t0) - 1e-3 : CUE_INSIDE - 1e-3;
 			if (!inside) int.close();
 			this.expose(frame, T0 + 1, (T) => {
