@@ -1,0 +1,9 @@
+node_modules
+out
+.chrome-libs
+.env
+.env.*
+.tmp-*
+# raw answers of the voice service and mixes: large, rebuilt by scripts/
+assets/voice-gemini
+public/audio/*.wav

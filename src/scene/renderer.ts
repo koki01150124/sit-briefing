@@ -1,0 +1,366 @@
+import * as THREE from 'three';
+import {CUE, FPS, OUTRO, SHOTS, lerp, mapFront, ramp, riseFront, scanRadius, shotAt} from '../timeline.ts';
+import {applyPose, poseAt} from './camera.ts';
+import type {Site} from '../sites/types.ts';
+import {type CityData, Path, area, buildCity, seaOf, buildTraffic, ribbons} from './city.ts';
+import * as S from './shaders.ts';
+import {LOOKS, type Look, type LookId, patchFinal, patchFrag} from '../looks.ts';
+import {Interior} from '../search/interior.ts';
+import {ridePose, rideGlitch, rideState, rushAt} from '../search/ride.ts';
+import {INSIDE as CUE_INSIDE} from '../search/timeline.ts';
+import {LINE_XZ} from '../search/route.ts';
+import {peel, routeFrag} from '../search/shaders.ts';
+import {briefGlitch, briefPose, briefState} from '../mission/brief.ts';
+import {patchVision, postFrag, postVert, wayFrag, wayVert} from '../mission/shaders.ts';
+import {M, clock, rate, vision} from '../mission/timeline.ts';
+import {along, mark} from '../search/route.ts';
+
+const SHADOW = 4096;
+const LINE: Record<number, number> = {1: 0.62, 2: 0.6, 3: 0.5, 4: 0.62, 5: 0.62};
+
+export type RenderOptions = {ssaa: number; subframes: number; look?: LookId; pose?: number[]; /** the long film: other routes to draw, and its camera modes */ routes?: {p: number[]}[]; mode?: number};
+
+export class CityRenderer {
+	private r: THREE.WebGLRenderer;
+	private scene = new THREE.Scene();
+	private flat = new THREE.Scene();
+	private shadowScene = new THREE.Scene();
+	private cam = new THREE.PerspectiveCamera(40, 16 / 9, 1, 7000);
+	private sunCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 4000);
+	private sun = new THREE.Vector3(-0.62, 0.5, -0.36).normalize();
+	private u: Record<string, THREE.IUniform>;
+	private rtScene: THREE.WebGLRenderTarget;
+	private rtAcc: THREE.WebGLRenderTarget;
+	private rtShadow: THREE.WebGLRenderTarget;
+	private down: THREE.WebGLRenderTarget[] = [];
+	private up: THREE.WebGLRenderTarget[] = [];
+	private quad: THREE.Mesh;
+	private quadScene = new THREE.Scene();
+	private quadCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+	private pass: Record<string, THREE.ShaderMaterial> = {};
+	private dots;
+	private dotGeo = new THREE.BufferGeometry();
+	private interior?: Interior;
+	private look?: Look;
+	private mirror = new THREE.PerspectiveCamera();
+	/** Fronts of the map layers, free of each other while the map is built. */
+	private layer: Record<'roads' | 'rails' | 'coast' | 'edges' | 'base', THREE.IUniform> = {base: {value: 1e6}, roads: {value: 1e6}, rails: {value: 1e6}, coast: {value: 1e6}, edges: {value: 1e6}};
+	private brief?: ReturnType<typeof briefState>;
+	private way: {o: THREE.Mesh; v: THREE.Vector3}[] = [];
+	private posts?: {o: THREE.Object3D; v: THREE.IUniform};
+	private trains: {path: Path; s: (t: number) => number; mesh: THREE.InstancedMesh}[] = [];
+
+	constructor(canvas: HTMLCanvasElement, data: CityData, private W: number, private H: number, private opt: RenderOptions, private site: Site, private inside?: {index: number}) {
+		this.look = opt.look && LOOKS[opt.look];
+		const look = this.look;
+		this.r = new THREE.WebGLRenderer({canvas, antialias: false, preserveDrawingBuffer: true, powerPreference: 'high-performance'});
+		this.r.setPixelRatio(1);
+		this.r.setSize(W, H, false);
+		this.r.outputColorSpace = THREE.LinearSRGBColorSpace;
+		this.r.autoClear = false;
+		const gl = this.r.getContext();
+		const ext = gl.getExtension('WEBGL_debug_renderer_info');
+		console.log('[gl]', ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : 'unknown');
+
+		const w = Math.round(W * opt.ssaa), h = Math.round(H * opt.ssaa);
+		const hf = {type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false};
+		this.rtScene = new THREE.WebGLRenderTarget(w, h, {...hf, depthBuffer: true, depthTexture: new THREE.DepthTexture(w, h, THREE.FloatType)});
+		this.rtAcc = new THREE.WebGLRenderTarget(W, H, hf);
+		for (let i = 1; i <= 6; i++) {
+			this.down.push(new THREE.WebGLRenderTarget(W >> i, H >> i, hf));
+			this.up.push(new THREE.WebGLRenderTarget(W >> i, H >> i, hf));
+		}
+		this.rtShadow = new THREE.WebGLRenderTarget(SHADOW, SHADOW, {depthTexture: new THREE.DepthTexture(SHADOW, SHADOW, THREE.UnsignedIntType)});
+
+		this.u = {
+			uTime: {value: 0}, uRise: {value: 1e6}, uMap: {value: 1e6}, uGain: {value: 1}, uClimb: {value: 1}, uFog: {value: 0.001}, uLine: {value: 0.4},
+			uScan: {value: [new THREE.Vector4(), new THREE.Vector4()]}, uCam: {value: new THREE.Vector3()}, uSun: {value: this.sun},
+			uShadow: {value: this.rtShadow.depthTexture}, uShadowMat: {value: new THREE.Matrix4()}, uTexel: {value: 1 / SHADOW},
+			uRes: {value: new THREE.Vector2(w, h)}, uPx: {value: opt.ssaa}, uPeel: {value: 0},
+		};
+		const mat = (v: string, f: string, o: THREE.ShaderMaterialParameters = {}) => {
+			const m = new THREE.ShaderMaterial({vertexShader: v, fragmentShader: patchFrag(f, look), side: THREE.DoubleSide, ...o});
+			m.uniforms = this.u;
+			return m;
+		};
+		/** Same material with its own front. */
+		const own = (m: THREE.ShaderMaterial, k: Record<string, THREE.IUniform>) => { m.uniforms = {...this.u, ...k}; return m; };
+		const L = this.layer;
+		const add = (scene: THREE.Scene, o: THREE.Object3D, order: number) => {
+			o.frustumCulled = false; o.renderOrder = order; scene.add(o);
+		};
+		const cut = this.inside?.index;
+		const city = buildCity(data, (i) => i !== cut);
+		if (cut !== undefined) this.interior = new Interior(buildCity(data, (i) => i === cut), this.u, mat, (o, n) => add(this.scene, o, n), (o) => add(this.shadowScene, o, 0));
+		const open = cut === undefined ? (f: string) => f : peel;
+		add(this.scene, new THREE.Mesh(city.geo, mat(S.cityVert, open(S.cityFrag))), 0);
+		add(this.shadowScene, new THREE.Mesh(city.geo, mat(S.cityVert, S.depthFrag)), 0);
+
+		const ground = new THREE.PlaneGeometry(12000, 12000);
+		ground.rotateX(-Math.PI / 2);
+		// Ground layers are drawn first, in order, without depth writes: no z-fighting.
+		const noDepth: THREE.ShaderMaterialParameters = {depthTest: false, depthWrite: false,
+			// polished ground: what is already there (the mirrored town) shines through
+			...(look?.gloss ? {transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.SrcAlphaFactor} : {})};
+		const gv = S.flatVert.replace('attribute vec4 aInfo;', '').replace('vI = aInfo;', '');
+		add(this.flat, new THREE.Mesh(ground, mat(gv, S.groundFrag, noDepth)), 0);
+		if (data.coast) {
+			for (const b of data.beaches ?? []) add(this.flat, new THREE.Mesh(area(b), own(mat(gv, S.beachFrag, noDepth), {uMap: L.coast})), 0.3);
+			add(this.flat, new THREE.Mesh(area(seaOf(data.coast)), own(mat(gv, S.seaFrag, noDepth), {uMap: L.coast})), 0.5);
+			add(this.flat, new THREE.Mesh(ribbons([{p: data.coast, w: 7, c: 0}], 0), own(mat(S.flatVert, S.coastFrag, {...noDepth, transparent: true, blending: THREE.AdditiveBlending}), {uMap: L.coast})), 0.7);
+		}
+		[0, 1, 2].forEach((c) =>
+			add(this.flat, new THREE.Mesh(ribbons(data.roads.filter((r) => r.c === c), 0), own(mat(S.flatVert, S.roadFrag, noDepth), {uMap: L.roads})), 1 + c));
+		add(this.flat, new THREE.Mesh(ribbons(data.rails.map((p) => ({p, w: 3.4, c: 0})), 0), own(mat(S.flatVert, S.railFrag, noDepth), {uMap: L.rails})), 5);
+
+		if (cut !== undefined) add(this.flat, new THREE.Mesh(ribbons([{p: LINE_XZ.flat(), w: 3, c: 0}], 0), mat(S.flatVert, routeFrag, {...noDepth, transparent: true, blending: THREE.AdditiveBlending})), 6);
+
+		const glow = {transparent: true, depthWrite: false, blending: THREE.AdditiveBlending};
+		add(this.scene, new THREE.Mesh(city.lines, own(mat(S.lineVert, open(S.lineFrag), {transparent: true, depthWrite: false}), {uMap: L.base, uRise: L.edges})), 3);
+
+		this.dots = buildTraffic(data);
+		this.dotGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(this.dots.length * 3), 3));
+		this.dotGeo.setAttribute('aD', new THREE.BufferAttribute(new Float32Array(this.dots.flatMap((d) => [d.size, d.lum])), 2));
+		add(this.scene, new THREE.Points(this.dotGeo, mat(S.dotVert, S.dotFrag, glow)), 4);
+
+		if (opt.routes) {
+			const own1: number[] = []; for (let q = 0; q < mark('gate'); q += 4) own1.push(...along(q));
+			[...opt.routes.map((x) => x.p), own1].forEach((p, i) => {
+				const v = new THREE.Vector3(), o = new THREE.Mesh(ribbons([{p, w: 17, c: 0}], 0), own(mat(wayVert, wayFrag, {transparent: true, depthTest: false, depthWrite: false}), {uWay: {value: v}}));
+				add(this.scene, o, 6 + i); this.way.push({o, v});
+			});
+			const q: number[] = []; for (let x = -1800; x <= 1800; x += 200) for (let z = -1800; z <= 1000; z += 200) for (let y = 15; y < 320; y += 22) q.push(x, y, z);
+			const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(q), 3));
+			const v = {value: 0}, o = new THREE.Points(g, own(mat(postVert, postFrag, {transparent: true, depthWrite: false}), {uPosts: v}));
+			add(this.scene, o, 5); this.posts = {o, v};
+		}
+
+		// two 15-car trains on the longest tracks that pass the station
+		const tracks = data.rails.map((p) => new Path(p)).filter((p) => p.len > 1200);
+		const near = (p: Path) => {
+			let best = 1e9, s = 0; const o = [0, 0, 0, 0];
+			for (let q = 0; q < p.len; q += 10) { p.at(q, o); const d = Math.hypot(o[0] - site.station[0], o[1] - site.station[1]); if (d < best) { best = d; s = q; } }
+			return {s, best};
+		};
+		const usable = tracks.map((p) => ({p, ...near(p)})).filter((x) => x.best < 120);
+		usable.slice(0, 3).forEach(({p, s}, i) => {
+			const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(19.5, 3.5, 2.9), mat(S.trainVert, S.trainFrag), 15);
+			add(this.scene, mesh, 1);
+			const dir = i % 2 ? -1 : 1;
+			this.trains.push({path: p, mesh, s: (t) => s + dir * (-330 + i * 260 + (t - 3) * (i === 2 ? 27 : 20)) + 150});
+		});
+
+		this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2));
+		this.quad.frustumCulled = false;
+		this.quadScene.add(this.quad);
+		const pass = (f: string, uniforms: Record<string, THREE.IUniform>, o = {}) =>
+			new THREE.ShaderMaterial({vertexShader: S.quadVert, fragmentShader: f, uniforms, depthTest: false, depthWrite: false, ...o});
+		const one = {blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, transparent: true};
+		this.pass.copy = pass(S.copyFrag, {tA: {value: null}, uK: {value: 1}}, one);
+		this.pass.down = pass(S.downFrag, {tA: {value: null}, uT: {value: new THREE.Vector2()}, uFirst: {value: 0}});
+		this.pass.up = pass(S.upFrag, {tA: {value: null}, uT: {value: new THREE.Vector2()}, uK: {value: 1}}, one);
+		this.pass.final = pass(patchFinal(opt.routes ? patchVision(S.finalFrag) : S.finalFrag, look), {uVis: {value: new THREE.Vector3(opt.mode ?? 0, opt.mode ?? 0, 1)}, tA: {value: null}, tB: {value: null}, uSeed: {value: 0}, uGlitch: {value: 0}, uRush: {value: 0}, uFade: {value: 1}});
+	}
+
+	private blit(m: THREE.ShaderMaterial, to: THREE.WebGLRenderTarget | null, clear = true) {
+		this.quad.material = m;
+		this.r.setRenderTarget(to);
+		if (clear) this.r.clear();
+		this.r.render(this.quadScene, this.quadCam);
+	}
+
+	private world(t: number, shot: number) {
+		const u = this.u;
+		const d = this.opt.pose;
+		const pose = d ? {pos: new THREE.Vector3(d[0], d[1], d[2]), target: new THREE.Vector3(d[3], d[4], d[5]), fov: d[6], roll: 0} : poseAt(t, this.site);
+		applyPose(this.cam, pose);
+		u.uTime.value = t;
+		u.uCam.value.copy(this.cam.position);
+		u.uRise.value = riseFront(t);
+		u.uMap.value = mapFront(t);
+		u.uFog.value = shot === 1 ? 1 / (2700 + pose.pos.y * 1.6) : this.site.fog[shot];
+		u.uLine.value = shot === 1 ? lerp(1.25, LINE[1], ramp(t, 1, 2.6)) : LINE[shot];
+		u.uClimb.value = shot === 3 ? 2 : 1;
+		u.uGain.value = this.site.gain[shot];
+		this.site.scans.filter((s) => t >= s.start && t < s.end).slice(0, 2).forEach((s, i) => u.uScan.value[i].set(s.x, s.z, scanRadius(s, t), 1));
+		const active = this.site.scans.filter((s) => t >= s.start && t < s.end).length;
+		for (let i = active; i < 2; i++) u.uScan.value[i].set(0, 0, -1, 0);
+
+		this.traffic(t);
+	}
+
+	private traffic(t: number) {
+		const o = [0, 0, 0, 0];
+		const pos = this.dotGeo.getAttribute('position') as THREE.BufferAttribute;
+		const a = pos.array as Float32Array;
+		this.dots.forEach((d, i) => {
+			const L = d.path.len;
+			d.path.at((((d.s0 + d.v * t) % L) + L) % L, o);
+			a[i * 3] = o[0] - o[3] * d.off; a[i * 3 + 1] = d.size; a[i * 3 + 2] = o[1] + o[2] * d.off;
+		});
+		pos.needsUpdate = true;
+
+		const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), one = new THREE.Vector3(1, 1, 1);
+		for (const tr of this.trains) {
+			tr.mesh.visible = this.brief ? this.brief.rails > 1300 : t > 1.4;
+			const head = tr.s(t);
+			for (let i = 0; i < 15; i++) {
+				tr.path.at(head - i * 20.2, o);
+				q.setFromAxisAngle(up, -Math.atan2(o[3], o[2]));
+				tr.mesh.setMatrixAt(i, m.compose(new THREE.Vector3(o[0], 2.4, o[1]), q, one));
+			}
+			tr.mesh.instanceMatrix.needsUpdate = true;
+		}
+	}
+
+	private shadow([x, z, e]: [number, number, number]) {
+		const c = this.sunCam;
+		c.left = -e; c.right = e; c.top = e; c.bottom = -e; c.near = 10; c.far = 3600;
+		c.position.set(x, 0, z).addScaledVector(this.sun, 1800);
+		c.lookAt(x, 0, z);
+		c.updateProjectionMatrix(); c.updateMatrixWorld();
+		this.u.uShadowMat.value.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse);
+		this.u.uShadow.value = null;
+		this.r.setRenderTarget(this.rtShadow);
+		this.r.clear();
+		this.r.render(this.shadowScene, c);
+		this.u.uShadow.value = this.rtShadow.depthTexture;
+	}
+
+	render(frame: number) {
+		const t0 = frame / FPS;
+		const shot = shotAt(t0).id;
+		const def = SHOTS.find((s) => s.id === shot)!;
+		this.interior?.close();
+		const fade = t0 >= OUTRO.start ? ramp(t0, OUTRO.start, OUTRO.start + 0.6) * (1 - ramp(t0, OUTRO.fade, OUTRO.end - 0.05)) : t0 >= CUE.blackout ? 0 : ramp(t0, 0, 0.3);
+		this.expose(frame, def.end, (t) => { this.world(t, shot); if (this.look?.cardFog) this.u.uFog.value *= this.look.cardFog; }, () => this.shadow(this.site.shadow[shot]), glitchAt(t0), fade);
+	}
+
+	/** The ride of the search film: station to Building 1. */
+	renderRide(frame: number) {
+		const t0 = frame / FPS;
+		this.interior!.close();
+		this.expose(frame, CUE_INSIDE, (t) => {
+			this.ride(t);
+			this.traffic(t + 2);
+		}, () => this.shadow(rideState(t0).shadow), rideGlitch(t0), ramp(t0, 0, 0.12), rushAt(t0));
+	}
+
+	private ride(t: number) {
+		const s = rideState(t), u = this.u;
+		applyPose(this.cam, ridePose(t)); this.cam.near = 0.2; this.cam.updateProjectionMatrix();
+		u.uTime.value = t; u.uCam.value.copy(this.cam.position); u.uRise.value = u.uMap.value = 1e6;
+		u.uFog.value = s.fog; u.uLine.value = s.line; u.uGain.value = s.gain; u.uClimb.value = 1;
+		s.scan.forEach((v, i) => u.uScan.value[i].copy(v));
+	}
+
+	/** The part inside Building 1; t is on the search film's clock. */
+	renderInside(frame: number) {
+		const t0 = frame / FPS, int = this.interior!;
+		this.expose(frame, int.shotEnd(t0), (t) => { this.u.uRise.value = this.u.uMap.value = 1e6; this.traffic(t + 2); int.open(t, this.cam); }, () => this.shadow([20, -70, 260]), int.glitch(t0), int.fade(t0), rushAt(t0));
+	}
+
+	/** One picture of the long film, T on its own clock. */
+	renderMission(frame: number) {
+		const T0 = frame / FPS, u = this.u, vis = this.pass.final.uniforms.uVis.value as THREE.Vector3, v = vision(T0);
+		if (this.opt.mode === undefined) vis.set(v.from, v.to, v.k);
+		if (T0 >= M.ride && T0 < M.end) {
+			const t0 = clock(Math.min(T0, M.board)), inside = t0 >= CUE_INSIDE, int = this.interior!, end = inside ? int.shotEnd(t0) - 1e-3 : CUE_INSIDE - 1e-3;
+			if (!inside) int.close();
+			this.expose(frame, T0 + 1, (T) => {
+				const t = Math.min(end, clock(Math.min(T, M.board)));
+				if (inside) { u.uRise.value = u.uMap.value = 1e6; int.open(t, this.cam); } else this.ride(t);
+				this.traffic(T);
+			}, () => this.shadow(inside ? [20, -70, 260] : rideState(t0).shadow), Math.max(briefGlitch(T0), inside ? int.glitch(t0) : rideGlitch(t0)), inside ? int.fade(t0) : 1, rushAt(t0) * Math.min(1, 0.45 + 0.6 * rate(T0)));
+			return;
+		}
+		this.interior!.close();
+		this.expose(frame, T0 < M.map ? M.map : T0 + 1, (T) => {
+			const s = this.brief = briefState(T);
+			applyPose(this.cam, briefPose(T)); if (this.cam.position.y < 60) { this.cam.near = 0.2; this.cam.updateProjectionMatrix(); }
+			u.uTime.value = T; u.uCam.value.copy(this.cam.position); u.uRise.value = s.faces; u.uMap.value = s.roads;
+			u.uFog.value = s.fog; u.uLine.value = s.line; u.uGain.value = s.gain; u.uClimb.value = 1;
+			s.scan.forEach((v, i) => u.uScan.value[i].copy(v));
+			this.traffic(T);
+		}, () => this.shadow(briefState(T0).shadow), briefGlitch(T0), ramp(T0, 0, 0.3), briefState(T0).rush);
+		this.brief = undefined;
+	}
+
+	/** Every front follows the common one, except while the map is being built. */
+	private sync() {
+		const b = this.brief, L = this.layer, u = this.u;
+		L.roads.value = b ? b.roads : u.uMap.value; L.rails.value = b ? b.rails : u.uMap.value; L.coast.value = b ? b.coast : u.uMap.value;
+		L.edges.value = b ? b.edges : u.uRise.value; L.base.value = b ? b.edges : u.uMap.value;
+		this.way.forEach((w, i) => { const mine = i === this.way.length - 1; w.o.visible = !!b && b.show > 0; if (b) w.v.set(mine ? b.chosen : b.others, mine ? b.wide : 0, mine ? b.show : b.show * b.dim * (b.others > 0 ? 0.8 : 0)); });
+		if (this.posts) { this.posts.o.visible = !!b; this.posts.v.value = b?.posts ?? 0; }
+	}
+
+	/** The scene upside down under the ground. */
+	private reflect() {
+		const m = this.mirror;
+		this.cam.updateMatrixWorld();
+		m.matrixAutoUpdate = m.matrixWorldAutoUpdate = false;
+		m.projectionMatrix.copy(this.cam.projectionMatrix);
+		m.matrixWorldInverse.copy(this.cam.matrixWorldInverse).multiply(new THREE.Matrix4().makeScale(1, -1, 1));
+		this.r.render(this.scene, m);
+		this.r.clearDepth();
+	}
+
+	private expose(frame: number, end: number, place: (t: number) => void, shadow: () => void, glitch: number, fade: number, rush = 0) {
+		const t0 = frame / FPS;
+		const n = Math.round(this.opt.subframes * (rush > 0.5 ? 3 : rush > 0.2 ? 1.75 : 1)); // fast moves need finer steps
+		this.r.setClearColor(0x000000, 1);
+		this.r.setRenderTarget(this.rtAcc);
+		this.r.clear();
+		for (let k = 0; k < n; k++) {
+			// ~145 degree shutter, never crossing a cut
+			const t = Math.min(end - 1e-4, t0 + (k / n) * (this.look?.shutter ?? 0.4) / FPS);
+			place(t); this.sync();
+			if (this.look) { this.u.uLine.value *= this.look.lines ?? 1; this.u.uGain.value *= this.look.gain ?? 1; }
+			if (k === 0) shadow();
+			this.r.setRenderTarget(this.rtScene);
+			this.r.clear();
+			if (this.look?.sky) { this.r.setClearColor(new THREE.Color().setRGB(...this.look.sky, THREE.LinearSRGBColorSpace), 1); this.r.clear(); this.r.setClearColor(0x000000, 1); }
+			if (this.look?.gloss) this.reflect();
+			this.r.render(this.flat, this.cam);
+			this.r.render(this.scene, this.cam);
+			this.pass.copy.uniforms.tA.value = this.rtScene.texture;
+			this.pass.copy.uniforms.uK.value = 1 / n;
+			this.blit(this.pass.copy, this.rtAcc, false);
+		}
+		// bloom
+		let src = this.rtAcc;
+		this.down.forEach((d, i) => {
+			const u = this.pass.down.uniforms;
+			u.tA.value = src.texture; u.uT.value.set(1 / src.width, 1 / src.height); u.uFirst.value = i === 0 ? 1 : 0;
+			this.blit(this.pass.down, d); src = d;
+		});
+		for (let i = this.down.length - 1; i >= 0; i--) {
+			const u = this.pass.up.uniforms, c = this.pass.copy.uniforms;
+			c.tA.value = this.down[i].texture; c.uK.value = 0.5;
+			this.blit(this.pass.copy, this.up[i]);
+			if (i < this.down.length - 1) {
+				const s = this.up[i + 1];
+				u.tA.value = s.texture; u.uT.value.set(1 / s.width, 1 / s.height); u.uK.value = 0.62;
+				this.blit(this.pass.up, this.up[i], false);
+			}
+		}
+		const f = this.pass.final.uniforms;
+		f.tA.value = this.rtAcc.texture; f.tB.value = this.up[0].texture; f.uSeed.value = (frame * 0.6180339) % 1 * 97;
+		f.uGlitch.value = glitch; f.uRush.value = rush;
+		f.uFade.value = fade;
+		this.blit(this.pass.final, null);
+		this.r.getContext().finish();
+	}
+}
+
+/** Distortion burst around each cut (2 frames before, 4 after). */
+export const glitchAt = (t: number) => {
+	let g = 0;
+	for (const c of [CUE.cut2, CUE.cut3, CUE.cut4, CUE.blackout]) {
+		const d = t - c;
+		if (d >= -0.07 && d < 0) g = Math.max(g, 0.55 + d * 5);
+		if (d >= 0 && d < 0.14 && c !== CUE.blackout) g = Math.max(g, 0.9 * Math.pow(1 - d / 0.14, 2));
+	}
+	return g;
+};
