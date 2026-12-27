@@ -19,6 +19,7 @@ import {Call} from './Call.tsx';
 import {MissionHud, type Routes} from './MissionHud.tsx';
 import timing from './narration-timing.json';
 import {NARRATION} from './narration.ts';
+import {StationHud} from '../station/StationHud.tsx';
 import {M, clock, rate, vision} from './timeline.ts';
 
 const site: Site = {...campus, audio: 'audio/mix-mission.wav'};
@@ -45,7 +46,7 @@ export const Mission = ({ssaa, subframes, hud, mode}: {ssaa: number; subframes: 
 	}, [engine, frame, handle, T, card]);
 
 	const t = clock(Math.min(T, M.board - 1e-3)), riding = T >= M.ride && T < M.board, v = vision(T), board = T >= M.board && T < M.end;
-	const film = {frame, rate: riding ? rate(T) : 1, cam: riding ? 4 : 0, note: riding ? NOTE[v.k > 0.5 ? v.to : v.from] : ''};
+	const film = {frame, rate: riding ? rate(T) : 1, cam: riding ? 5 : 0, note: riding ? NOTE[v.k > 0.5 ? v.to : v.from] : ''};
 	return (
 		<AbsoluteFill style={{background: '#000'}}>
 			<div style={{position: 'absolute', inset: 0}}>
@@ -54,15 +55,15 @@ export const Mission = ({ssaa, subframes, hud, mode}: {ssaa: number; subframes: 
 					<FilmClock.Provider value={film}>
 						{riding ? <Freeze frame={t * FPS}>{t < INSIDE ? <RideHud data={data.d} site={site} /> : <SearchHud site={site} />}</Freeze> : board ? (
 							<>
-								<div style={{position: 'absolute', inset: 0, color: INK, fontVariantNumeric: 'tabular-nums'}}><Chrome t={T} frame={frame} site={site} shot={10} name="DOSSIER" nameAt={M.board} hdg={-28} rows={[]} vis={() => 1} cross={false} /></div>
+								<div style={{position: 'absolute', inset: 0, color: INK, fontVariantNumeric: 'tabular-nums'}}><Chrome t={T} frame={frame} site={site} shot={11} name="DOSSIER" nameAt={M.board} hdg={-28} rows={[]} vis={() => 1} cross={false} /></div>
 								<Board />
 							</>
-						) : T >= M.title && T < M.card ? <MissionHud data={data.d} site={site} routes={data.routes} /> : null}
+						) : T >= M.station && T < M.ride ? <StationHud site={site} /> : T >= M.title && T < M.card ? <MissionHud data={data.d} site={site} routes={data.routes} /> : null}
 					</FilmClock.Provider>
 				) : null}
 				{hud && data && mode === undefined ? <Call /> : null}
-				{hud && data ? <Subtitles lines={NARRATION} len={timing} end={M.card - 0.1} speaker="Claude" top={(at) => (at < M.title ? 948 : 812)} /> : null}
-				{data && T >= M.card ? <Freeze frame={card * FPS}><EndCard credits={[...campus.outro!, '1号館の外形は実データ、室内と照合の数値は演出用のイメージです', '専攻と建物の対応は2026年8月のオープンキャンパス資料による']} /></Freeze> : null}
+				{hud && data ? <Subtitles lines={NARRATION} len={timing} end={M.card - 0.1} speaker="Claude" /> : null}
+				{data && T >= M.card ? <Freeze frame={card * FPS}><EndCard credits={[...campus.outro!, '1号館の外形は実データ、室内と照合の数値は演出用のイメージです', '辻堂駅の構内は OpenStreetMap と PLATEAU をもとにした再現で、高さと内装は推定です', '専攻と建物の対応は2026年8月のオープンキャンパス資料による']} /></Freeze> : null}
 			</div>
 			{hud ? <Audio src={staticFile(site.audio)} /> : null}
 		</AbsoluteFill>

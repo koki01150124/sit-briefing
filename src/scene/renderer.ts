@@ -7,6 +7,8 @@ import * as S from './shaders.ts';
 import {LOOKS, type Look, type LookId, patchFinal, patchFrag} from '../looks.ts';
 import {Interior} from '../search/interior.ts';
 import {ridePose, rideGlitch, rideState, rushAt} from '../search/ride.ts';
+import {Station} from '../station/index.ts';
+import stationData from '../station/station.json' with {type: 'json'};
 import {INSIDE as CUE_INSIDE} from '../search/timeline.ts';
 import {LINE_XZ} from '../search/route.ts';
 import {peel, routeFrag} from '../search/shaders.ts';
@@ -41,6 +43,7 @@ export class CityRenderer {
 	private dots;
 	private dotGeo = new THREE.BufferGeometry();
 	private interior?: Interior;
+	private station?: Station;
 	private look?: Look;
 	private mirror = new THREE.PerspectiveCamera();
 	/** Fronts of the map layers, free of each other while the map is built. */
@@ -90,11 +93,18 @@ export class CityRenderer {
 			o.frustumCulled = false; o.renderOrder = order; scene.add(o);
 		};
 		const cut = this.inside?.index;
-		const city = buildCity(data, (i) => i !== cut);
+		const covers = new Set(opt.routes ? stationData.cover.map((c) => c.i) : []); // blocks standing where the long film walks through the station
+		const city = buildCity(data, (i) => i !== cut && !covers.has(i));
 		if (cut !== undefined) this.interior = new Interior(buildCity(data, (i) => i === cut), this.u, mat, (o, n) => add(this.scene, o, n), (o) => add(this.shadowScene, o, 0));
 		const open = cut === undefined ? (f: string) => f : peel;
 		add(this.scene, new THREE.Mesh(city.geo, mat(S.cityVert, open(S.cityFrag))), 0);
 		add(this.shadowScene, new THREE.Mesh(city.geo, mat(S.cityVert, S.depthFrag)), 0);
+
+		if (covers.size) {
+			const b = buildCity(data, (i) => covers.has(i)), solid = [new THREE.Mesh(b.geo, mat(S.cityVert, S.cityFrag)), new THREE.Mesh(b.lines, own(mat(S.lineVert, S.lineFrag, {transparent: true, depthWrite: false}), {uMap: L.base, uRise: L.edges}))];
+			add(this.scene, solid[0], 0); add(this.scene, solid[1], 3); add(this.shadowScene, new THREE.Mesh(b.geo, mat(S.cityVert, S.depthFrag)), 0);
+			this.station = new Station(solid, this.u, mat, (o, n) => add(this.scene, o, n));
+		}
 
 		const ground = new THREE.PlaneGeometry(12000, 12000);
 		ground.rotateX(-Math.PI / 2);
@@ -231,7 +241,7 @@ export class CityRenderer {
 		const t0 = frame / FPS;
 		const shot = shotAt(t0).id;
 		const def = SHOTS.find((s) => s.id === shot)!;
-		this.interior?.close();
+		this.interior?.close(); this.station?.close();
 		const fade = t0 >= OUTRO.start ? ramp(t0, OUTRO.start, OUTRO.start + 0.6) * (1 - ramp(t0, OUTRO.fade, OUTRO.end - 0.05)) : t0 >= CUE.blackout ? 0 : ramp(t0, 0, 0.3);
 		this.expose(frame, def.end, (t) => { this.world(t, shot); if (this.look?.cardFog) this.u.uFog.value *= this.look.cardFog; }, () => this.shadow(this.site.shadow[shot]), glitchAt(t0), fade);
 	}
@@ -246,10 +256,10 @@ export class CityRenderer {
 		}, () => this.shadow(rideState(t0).shadow), rideGlitch(t0), ramp(t0, 0, 0.12), rushAt(t0));
 	}
 
-	private ride(t: number) {
+	private ride(t: number, ahead = false) {
 		const s = rideState(t), u = this.u;
-		applyPose(this.cam, ridePose(t)); this.cam.near = 0.2; this.cam.updateProjectionMatrix();
-		u.uTime.value = t; u.uCam.value.copy(this.cam.position); u.uRise.value = u.uMap.value = 1e6;
+		applyPose(this.cam, ridePose(t, ahead)); this.cam.near = 0.2; this.cam.updateProjectionMatrix();
+		u.uTime.value = ahead ? t + M.ride : t; u.uCam.value.copy(this.cam.position); u.uRise.value = u.uMap.value = 1e6;
 		u.uFog.value = s.fog; u.uLine.value = s.line; u.uGain.value = s.gain; u.uClimb.value = 1;
 		s.scan.forEach((v, i) => u.uScan.value[i].copy(v));
 	}
@@ -264,12 +274,18 @@ export class CityRenderer {
 	renderMission(frame: number) {
 		const T0 = frame / FPS, u = this.u, vis = this.pass.final.uniforms.uVis.value as THREE.Vector3, v = vision(T0);
 		if (this.opt.mode === undefined) vis.set(v.from, v.to, v.k);
+		if (T0 >= M.station && T0 < M.ride) {
+			const st = this.station!; this.interior!.close();
+			this.expose(frame, M.ride - 1e-3, (T) => { st.open(T, this.cam); this.traffic(T); }, () => this.shadow(rideState(0).shadow), briefGlitch(T0), 1, st.rush(T0));
+			return;
+		}
+		this.station?.close();
 		if (T0 >= M.ride && T0 < M.end) {
 			const t0 = clock(Math.min(T0, M.board)), inside = t0 >= CUE_INSIDE, int = this.interior!, end = inside ? int.shotEnd(t0) - 1e-3 : CUE_INSIDE - 1e-3;
 			if (!inside) int.close();
 			this.expose(frame, T0 + 1, (T) => {
 				const t = Math.min(end, clock(Math.min(T, M.board)));
-				if (inside) { u.uRise.value = u.uMap.value = 1e6; int.open(t, this.cam); } else this.ride(t);
+				if (inside) { u.uRise.value = u.uMap.value = 1e6; int.open(t, this.cam); } else this.ride(t, true);
 				this.traffic(T);
 			}, () => this.shadow(inside ? [20, -70, 260] : rideState(t0).shadow), Math.max(briefGlitch(T0), inside ? int.glitch(t0) : rideGlitch(t0)), inside ? int.fade(t0) : 1, rushAt(t0) * Math.min(1, 0.45 + 0.6 * rate(T0)));
 			return;

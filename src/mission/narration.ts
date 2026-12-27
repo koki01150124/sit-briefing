@@ -7,8 +7,7 @@ import {M} from './timeline.ts';
  */
 const line = (id: string, at: number, max: number, text: string, say = text): Line & {max: number} => ({id, at, max, text, say, speed: 1});
 export const NARRATION = [
-	line('m0', 1.35, 1.6, '621、仕事だ。', 'ろくにーいち、仕事だ。'),
-	line('m1', 3.25, 1.9, '迷子の捜索よ。大人だけど。'),
+	line('m1', M.call + 1.3, 1.9, '迷子の捜索よ。大人だけど。'),
 	line('m2', M.map + 0.3, 6, '道路、鉄道、建物、海岸線。一人捜すのに、大げさね。'),
 	line('m3', M.routes + 0.1, 5.1, '経路は三つ。歩いて21分。走る気は、ないらしいわ。', '経路は三つ。歩いて二十一分。走る気は、ないらしいわ。'),
 	line('m4', M.ride + 0.1, 2.1, 'これでも、徒歩のつもり。'),
@@ -25,6 +24,6 @@ export const NARRATION = [
 	line('m15', M.end + 0.25, 2.2, '以上。残業代は、出ないの。'),
 ];
 /** Lines added to a finished take, spoken alone: `pitch` brings the voice down to the others (check-endings.ts prints it), `pace` = speed. */
-export const SOLO: Record<string, {pitch: number; pace: number}> = {m0: {pitch: 0.84, pace: 1.15}};
+export const SOLO: Record<string, {pitch: number; pace: number}> = {};
 /** Spoken length of each other line in morae; tells the lines apart in a take whose pauses inside lines are as long as those between. */
 export const MORAE = [15, 30, 29, 11, 22, 12, 12, 11, 11, 23, 20, 12, 14, 22, 14];

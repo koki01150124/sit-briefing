@@ -32,9 +32,8 @@
 辻堂駅から正門までの経路は、利用者が指定した Google マップの徒歩ルート(21分、1.5 km)と同じ道を OSM の道路データ上でたどったものです。細い道では建物に触れないよう数メートル以内で位置を調整しています。Google マップの画像やデータは使っていません。構内の通り道と1号館への入り方は演出です。
 
 長い版(`out/shonan-it-mission.mp4`)の演出は、YouTube チャンネル「見るだけAI」(https://www.youtube.com/@mirudake-ai )の作例を参考にしています。主に https://youtu.be/T7DA5wbz08w 、https://youtu.be/znuQaoy1yJg 、https://youtube.com/shorts/lHjtIsZvlfI 。映像・画像・音の素材は使っていません。
+辻堂駅の構内は、ホームの外形、改札の位置、南北自由通路とその幅、南口の階段、エレベーターの位置を OSM(2026年12月27日時点)から、駅舎とホーム屋根の外形、ホーム階段の位置の手がかりを PLATEAU から取っています。床や天井の高さ、内壁、改札機の台数、照明、ベンチ、自動販売機、広告、案内板の文面と配置、人物は推定または演出です。
 経路2・3は、比較の演出のために OSM の道路から計算したもので、Google マップの候補ではありません。道路・鉄道・海岸線の長さと建物数は、この映像用に切り出した範囲の集計です(鉄道は線路ごとの合計)。資料ボードの写真は、すべてこの映像自身の画面です。
+作り方は同チャンネルの解説動画 https://www.youtube.com/watch?v=IM9h3sDfwfA と解説記事 https://mirudake-ai.com/articles/1hke4q も参考にしています。
 台詞回し(語尾の散らし方、英語での演出指示)は同チャンネルの https://youtu.be/XGw_O7dMzs8 を参考にしています。台詞は書き下ろしです。
-台詞「621、仕事だ。」は、ゲーム「ARMORED CORE VI FIRES OF RUBICON」(フロム・ソフトウェア)のブリーフィングへのオマージュです。ゲームの音声・映像は使っていません。
-
-通信画面の顔は、実在の人物の顔ではありません。ICT-FaceKit(USC Institute for Creative Technologies、MIT ライセンス、https://github.com/ICT-VGL/ICT-FaceKit )の頭部モデルの個人差成分を混ぜて作った架空の顔です。ライセンス文は `public/face/LICENSE-ICT-FaceKit.txt`。
-顔を点の格子で描き、帯状に乱し、走査で出す演出は、同チャンネルの https://youtu.be/I-YuubgELUk を参考に書き起こしたものです。
+通信画面の宛先「621」は、ゲーム「ARMORED CORE VI FIRES OF RUBICON」(フロム・ソフトウェア)のブリーフィングへのオマージュです。ゲームの音声・映像は使っていません。

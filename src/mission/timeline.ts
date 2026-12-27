@@ -1,20 +1,24 @@
 /**
- * Timeline of the long film (70 s): comm call, briefing from the air, dive, the ride of the search film with its clock
+ * Timeline of the long film (77 s): logos, comm call, briefing from the air, dive, the station from the inside, the ride of the search film with its clock
  * stretched, a dossier of the find, the logo card. `clock` maps film time to the time of the 21 s search film,
  * so the ride, its HUD and the room are reused as they are.
  */
 import {CUE as RIDE} from '../search/timeline.ts';
 import {monotone} from '../search/route.ts';
 
-/** The comm call comes first; everything after it keeps its distance from the title. */
+/** The logos, then the comm call; everything after them keeps its distance from the title. */
 export const M = {
-	/** the face arrives with the scan, two lines, then it goes out as loose dots */
-	face: 0.35, leave: 5.15,
+	/** the three logos come up, hold, and are lost in static until the line opens */
+	logo: 0.1, logoOut: 2, call: 3,
+	/** the line opens, the link stands, one sentence, then the screen clears */
+	open: 3.35, linked: 4.3, leave: 6.15,
 	/** the title over the bare map, then the map is built layer by layer */
-	title: 6, map: 8, roads: 8.25, rails: 9, build: 9.75, coast: 11.5, routes: 15, choose: 17, dive: 18.75,
-	ride: 20.5, launch: 22.5, thermal: 24, night: 25.5, normal: 27,
-	checks: [29.5, 32, 34, 36, 38.5], lift: 42, room: 45.5, person: 49.5, locked: 51.5, pulse: 53.25,
-	board: 55, end: 63.5, card: 66, total: 70,
+	title: 7, map: 9, roads: 9.25, rails: 10, build: 10.75, coast: 12.5, routes: 16, choose: 18, dive: 19.75,
+	/** through the station on foot: platform, gates, south exit */
+	station: 21.5,
+	ride: 27.5, launch: 29.5, thermal: 31, night: 32.5, normal: 34,
+	checks: [36.5, 39, 41, 43, 45.5], lift: 49, room: 52.5, person: 56.5, locked: 58.5, pulse: 60.25,
+	board: 62, end: 70.5, card: 73, total: 77,
 };
 /** [film time, search film time]: fast between the buildings, slow in front of them. */
 const KEYS: [number, number][] = [

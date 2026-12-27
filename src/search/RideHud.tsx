@@ -105,7 +105,7 @@ export const RideHud = ({data, site}: {data: CityData; site: Site}) => {
 	const frame = useCurrentFrame(), t = frame / FPS;
 	const cam = useMemo(() => new THREE.PerspectiveCamera(40, WIDTH / HEIGHT, 1, 7000), []);
 	const vols = useMemo(() => CHECKS.map((c) => volumesOf(data, c.full)), [data]);
-	const shot = SHOTS.find((s) => t < s.end - 1e-6)!, pose = ridePose(Math.min(CUE.cut4 - 1e-3, t + 0.2 / FPS));
+	const shot = SHOTS.find((s) => t < s.end - 1e-6)!, long = !!useContext(FilmClock), pose = ridePose(Math.min(CUE.cut4 - 1e-3, t + 0.2 / FPS), long);
 	applyPose(cam, pose);
 	const project = makeProjector(cam), dir = pose.target.clone().sub(pose.pos).normalize();
 	const up = new THREE.Vector3(0, 1, 0).applyQuaternion(cam.quaternion), flat = Math.abs(dir.y) > 0.995 ? up : dir;
@@ -116,7 +116,7 @@ export const RideHud = ({data, site}: {data: CityData; site: Site}) => {
 	const rows: [string, string][] = [['LAT', la], ['LON', lo], ['ALT', `${pose.pos.y.toFixed(1)} m`], ['PITCH', `${((Math.asin(dir.y) * 180) / Math.PI).toFixed(1)}°`]];
 	return (
 		<div style={{position: 'absolute', inset: 0, transform: `translateX(${g > 0.05 ? Math.sin(frame * 91.7) * g * 14 : 0}px)`, color: INK, fontVariantNumeric: 'tabular-nums', textShadow: '0 0 6px rgba(0,0,0,0.9), 0 0 2px rgba(0,0,0,0.9)'}}>
-			<Chrome t={t} frame={frame} site={site} shot={shot.id} name={NAMES[shot.id]} nameAt={shot.start + 0.05} hdg={(Math.atan2(flat.x, -flat.z) * 180) / Math.PI} rows={rows} vis={vis} cross={shot.id === 2} />
+			<Chrome t={long ? t + 9 : t} frame={frame} site={site} shot={shot.id} name={long && shot.id === 1 ? 'SOUTH EXIT' : NAMES[shot.id]} nameAt={shot.start + (long ? (shot.id === 1 ? 0 : 9.05) : 0.05)} hdg={(Math.atan2(flat.x, -flat.z) * 180) / Math.PI} rows={rows} vis={long ? () => vis(-1) : vis} cross={shot.id === 2} />
 			<Abs style={{left: M + 290, bottom: 84, opacity: vis(0.3), borderLeft: `1.5px solid ${HAIR}`, paddingLeft: 24}}>
 				<div style={{fontFamily: COND, fontWeight: 500, fontSize: 19, lineHeight: '24px', color: DIM, letterSpacing: '0.03em'}}>{shot.id === 3 ? 'Programmes checked' : 'Ground speed'}</div>
 				<div style={{fontFamily: MONO, fontWeight: 500, fontSize: 42, lineHeight: '48px', color: shot.id === 2 || checked === 5 ? HOT : INK, whiteSpace: 'nowrap'}}>{shot.id === 3 ? `${checked}/5` : <>{Math.round(kmh).toLocaleString('en-US')} <span style={{fontSize: 20}}>km/h</span></>}</div>

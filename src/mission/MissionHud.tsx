@@ -84,7 +84,7 @@ export const MissionHud = ({data, site, routes}: {data: CityData; site: Site; ro
 	const [mx, mz] = along(mark('gate') * 0.55), top = t < M.dive;
 	return (
 		<div style={{position: 'absolute', inset: 0, transform: `translateX(${g > 0.05 ? Math.sin(frame * 91.7) * g * 14 : 0}px)`, color: INK, fontVariantNumeric: 'tabular-nums', textShadow: '0 0 6px rgba(0,0,0,0.9), 0 0 2px rgba(0,0,0,0.9)'}}>
-			<Chrome t={t} frame={frame} site={site} shot={end ? 11 : t < M.map ? 1 : t < M.routes ? 2 : t < M.dive ? 3 : 4} name={name} nameAt={at} hdg={(Math.atan2(dir.x, -dir.z) * 180) / Math.PI} rows={rows} vis={vis} cross={false} />
+			<Chrome t={t} frame={frame} site={site} shot={end ? 12 : t < M.map ? 1 : t < M.routes ? 2 : t < M.dive ? 3 : 4} name={name} nameAt={at} hdg={(Math.atan2(dir.x, -dir.z) * 180) / Math.PI} rows={rows} vis={vis} cross={false} />
 			{t < M.map ? <Title t={t} at={M.title} small="OBJECTIVE" big="PERSON SEARCH" sub="辻堂駅から、AI R&D Center まで" /> : null}
 			{end ? <Title t={t} at={M.end + 0.15} small="TARGET FOUND" big="SEARCH BRIEFING" sub="END" size={132} /> : null}
 			{t >= M.map && !end ? <Layers t={t} data={data} /> : null}
@@ -94,7 +94,7 @@ export const MissionHud = ({data, site, routes}: {data: CityData; site: Site; ro
 				<Callout t={t} at={t < M.routes ? M.rails + 0.7 : M.routes} until={t < M.routes ? M.coast - 0.9 : 99} p={project(STATION[0], 12, STATION[1])} dx={130} dy={-30} jp="辻堂駅" en="START" hot={t >= M.choose} />
 				<Callout t={t} at={M.choose + 0.15} p={project(mx, 4, mz)} dx={190} dy={60} jp="歩く道" en="ROUTE 1" sub="1.5 km" hot />
 			</> : null}
-			{!top && !end ? <Callout t={t} at={M.dive + 0.1} until={M.ride - 0.15} p={project(STATION[0], 9, STATION[1] + 14)} dx={170} dy={-150} jp="辻堂駅" en="TSUJIDO STATION" sub={`ALT ${pad(pose.pos.y, 4)} m`} hot /> : null}
+			{!top && !end ? <Callout t={t} at={M.dive + 0.1} until={M.station - 0.15} p={project(STATION[0], 9, STATION[1] + 14)} dx={170} dy={-150} jp="辻堂駅" en="TSUJIDO STATION" sub={`ALT ${pad(pose.pos.y, 4)} m`} hot /> : null}
 		</div>
 	);
 };

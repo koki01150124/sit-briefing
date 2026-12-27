@@ -50,7 +50,8 @@ const GAZE: {p: THREE.Vector3; t: [number, number, number, number]}[] = [
 ];
 const wrap = (x: number) => Math.atan2(Math.sin(x), Math.cos(x));
 
-const head = (t: number) => {
+/** `ahead`: the long film comes out of the station here and looks at the road, not back at the building. */
+const head = (t: number, ahead = false) => {
 	const s = dist(t), v = speedAt(t), inside = smooth(ramp(t, CUE.lift + 0.5, CUE.cut5 - 0.3));
 	let [x, z] = along(s);
 	const y = height(t);
@@ -65,6 +66,7 @@ const head = (t: number) => {
 	}
 	const pos = V(x, y, z);
 	for (const g of GAZE) {
+		if (ahead && g === GAZE[0]) continue;
 		const w = smooth(ramp(t, g.t[0], g.t[1])) * (1 - smooth(ramp(t, g.t[2], g.t[3])));
 		if (w <= 0) continue;
 		const q = g.p.clone().sub(pos), gy = Math.atan2(q.x, -q.z), gp = Math.atan2(q.y, Math.hypot(q.x, q.z));
@@ -72,8 +74,8 @@ const head = (t: number) => {
 	}
 	return {pos, yaw, pitch};
 };
-export const ridePose = (t: number): Pose => {
-	const h = head(t), v = speedAt(t), turn = wrap(head(t + 0.03).yaw - head(Math.max(0, t - 0.03)).yaw) / 0.06;
+export const ridePose = (t: number, ahead = false): Pose => {
+	const h = head(t, ahead), v = speedAt(t), turn = wrap(head(t + 0.03, ahead).yaw - head(Math.max(0, t - 0.03), ahead).yaw) / 0.06;
 	// leans into the turn; the road shakes it a little
 	const shake = Math.min(1, v / 260), slide = t > CUE.cut6 ? 0.12 : 0;
 	const roll = Math.max(-9, Math.min(9, turn * 1.5)) * (1 - smooth(ramp(t, CUE.lift, CUE.cut5)) * 0.7) + Math.sin(t * 61) * 0.35 * shake;

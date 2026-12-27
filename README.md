@@ -66,14 +66,16 @@ COMP=Search ./render.sh render out/shonan-it-search.mp4 --concurrency=3 --crf=15
 | `white` | 白い未来。白い模型の街に黒い線とオレンジ |
 
 
-## 長い版(70秒)
+## 長い版(77秒)
 
 `out/shonan-it-mission.mp4`。21秒の「私を探す」版(標準の見た目)の前後に場面を足し、走行部分は時計を伸ばして使い回しています。
 
 - 時間割と時計の伸縮: `src/mission/timeline.ts`(`M` が場面の時刻、`KEYS` が21秒版との対応)
-- 冒頭の通信の顔: `src/comm/face.ts`(顔を点の格子で描く)、`src/mission/call.ts`(カメラ、乱れ、表情、口)、`Call.tsx`(表示)。口の動きは音声から計算: `node scripts/build-lips.ts`(音声を作り直したら実行)。顔の形は `public/face/face.bin`: `node scripts/build-face.ts <ICT-FaceKit の obj のフォルダ> public/face/face.bin 0:1.2,1:-2,3:1,4:-1`
+- 冒頭のロゴ(ノイズで消える): `src/mission/Logos.tsx`。画像は `public/logo/lockup.png`
+- 冒頭の通信画面: `src/mission/Call.tsx`(表示)、`call.ts`(乱れ、声の大きさ)。波形は音声から計算: `node scripts/build-levels.ts`(音声を作り直したら実行)
 - 上空の場面: `brief.ts`(カメラと状態)、`MissionHud.tsx`(表示)。資料ボード: `Board.tsx`、`tiles.ts`
-- 作り直す順: `node scripts/build-routes.ts` → `LITE=all node scripts/build-voice-gemini.ts use Vindemiatrix mission` → `node scripts/build-lips.ts` → `node scripts/build-audio.ts mission` → `./scripts/build-tiles.sh <作業フォルダ>` → `./render-mission.sh`
+- 辻堂駅の構内(21.5〜27.5秒): `src/station/`。`path.ts`(通り道とカメラ)、`model.ts`(形、案内板、人)、`StationHud.tsx`(構内図)。元データ `station.json` は `node scripts/build-station.ts [Overpass の応答.json]` で作る(ファイルを渡さなければ Overpass API に問い合わせる)
+- 作り直す順: `node scripts/build-routes.ts` → `LITE=all node scripts/build-voice-gemini.ts use Vindemiatrix mission` → `node scripts/build-levels.ts` → `node scripts/build-audio.ts mission` → `./scripts/build-tiles.sh <作業フォルダ>` → `./render-mission.sh`
 - 音と画のずれの確認: `node scripts/check-sync-mission.ts`
 - 語尾の高さの確認: `node scripts/check-endings.ts`。台本は `src/mission/narration.ts`(同じ語尾を続けない、皮肉は強め)。話す速さは録音後に1.4倍(`PACE=1.5` などで変更)。行を書き換えたら `MORAE`(拍数)も直す
 

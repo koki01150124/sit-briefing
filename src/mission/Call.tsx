@@ -1,45 +1,42 @@
-/** The analyst on the line: full picture at the start of the film, nowhere else. The face is nobody's: a mix of head models (see CREDITS.md). */
-import {useEffect, useLayoutEffect, useRef, useState} from 'react';
-import {cancelRender, continueRender, delayRender, staticFile, useCurrentFrame} from 'remotion';
-import {type CommState, FaceRenderer} from '../comm/face.ts';
+/** The comm call after the logos: who is speaking to whom, and the voice as a wave. */
+import {useCurrentFrame} from 'remotion';
 import {DIM, HAIR, HOT, INK, blinkIn, typed} from '../hud/Hud.tsx';
 import {COND} from '../hud/fonts.ts';
-import {FPS, HEIGHT, WIDTH, ramp} from '../timeline.ts';
-import {callState, speech} from './call.ts';
+import {FPS, WIDTH, ramp} from '../timeline.ts';
+import {faultAt, level} from './call.ts';
+import {Logos} from './Logos.tsx';
 import {M} from './timeline.ts';
 
-const Face = ({state, w, h, ss, cols}: {state: CommState; w: number; h: number; ss: number; cols: number}) => {
-	const canvas = useRef<HTMLCanvasElement>(null), [face, setFace] = useState<FaceRenderer | null>(null), [handle] = useState(() => delayRender('face'));
-	useEffect(() => {
-		let made: FaceRenderer | null = null, off = false;
-		fetch(staticFile('face/face.bin')).then((r) => r.arrayBuffer()).then((b) => { if (!off) setFace(made = new FaceRenderer(canvas.current!, b, w, h, ss, cols)); }).catch((e) => cancelRender(e));
-		return () => { off = true; made?.dispose(); continueRender(handle); };
-	}, [w, h, ss, cols, handle]);
-	useLayoutEffect(() => { if (face) { face.render(state); continueRender(handle); } });
-	return <canvas ref={canvas} style={{display: 'block', width: w, height: h}} />;
-};
-const Wave = ({T, w, h, n}: {T: number; w: number; h: number; n: number}) => (
-	<svg width={w} height={h} style={{display: 'block'}}>
-		{Array.from({length: n}, (_, i) => { const v = speech(T - ((n - 1 - i) * 0.5) / FPS).jaw, y = Math.max(2, v * h * (0.65 + 0.35 * Math.sin(i * 2.4 + T * 9))); return <rect key={i} x={(i * w) / n} y={(h - y) / 2} width={w / n - 2} height={y} fill={v > 0.03 ? HOT : HAIR} />; })}
+const W = 1120;
+/** The newest sound is in the middle and runs out to both sides. */
+const Wave = ({T, h, n}: {T: number; h: number; n: number}) => (
+	<svg width={W} height={h} style={{display: 'block'}}>
+		{Array.from({length: n}, (_, i) => { const d = Math.abs(i - (n - 1) / 2), v = level(T - (d * 0.4) / FPS) * (1 - (d / n) * 1.5), y = Math.max(2, v * h * (0.62 + 0.38 * Math.sin(i * 2.4 + T * 9))); return <rect key={i} x={(i * W) / n} y={(h - y) / 2} width={W / n - 4} height={y} fill={v > 0.03 ? HOT : HAIR} />; })}
 	</svg>
 );
-const Big = ({T}: {T: number}) => {
-	const out = 1 - ramp(T, M.leave, M.leave + 0.35), linked = T >= M.face + 0.95, row = (a: string, b: string, at: number, size = 64) => (
-		<div style={{opacity: blinkIn(T, at), marginBottom: 14}}>
-			<div style={{fontFamily: COND, fontWeight: 500, fontSize: 24, lineHeight: '30px', letterSpacing: '0.12em', color: DIM}}>{a}</div>
-			<div style={{fontFamily: COND, fontWeight: 600, fontSize: size, lineHeight: `${size * 1.08}px`, letterSpacing: '0.06em', color: INK}}>{typed(b, T, at, 30)}</div>
-		</div>
-	);
+const Party = ({T, at, label, name, right}: {T: number; at: number; label: string; name: string; right?: boolean}) => (
+	<div style={{opacity: blinkIn(T, at), width: right ? 196 : 420, textAlign: right ? 'right' : 'left'}}>
+		<div style={{fontFamily: COND, fontWeight: 500, fontSize: 28, lineHeight: '34px', letterSpacing: '0.12em', color: DIM}}>{label}</div>
+		<div style={{fontFamily: COND, fontWeight: 600, fontSize: 132, lineHeight: '136px', letterSpacing: '0.04em', color: INK, whiteSpace: 'nowrap'}}>{typed(name, T, at, 30)}</div>
+	</div>
+);
+const Line = ({T}: {T: number}) => {
+	const linked = T >= M.linked, f = faultAt(T), jump = f * Math.sin(Math.floor(T * 30) * 12.9898) * 34, c = f * 12;
 	return (
 		<div style={{position: 'absolute', inset: 0, background: `rgba(3,5,9,${1 - ramp(T, M.leave + 0.2, M.title)})`}}>
-			<div style={{position: 'absolute', inset: 0, mixBlendMode: 'screen'}}><Face state={callState(T)} w={WIDTH} h={HEIGHT} ss={1.5} cols={190} /></div>
-			<div style={{position: 'absolute', left: 150, top: 268, width: 640, opacity: out, fontVariantNumeric: 'tabular-nums'}}>
-				<div style={{display: 'inline-block', padding: '0 14px', marginBottom: 34, fontFamily: COND, fontWeight: 600, fontSize: 30, lineHeight: '44px', letterSpacing: '0.12em', background: linked ? HOT : 'transparent', color: linked ? '#0a0704' : HOT, border: `2px solid ${HOT}`, opacity: linked ? 1 : Math.floor(T * 8) % 2 ? 1 : 0.35}}>{linked ? 'COMM LINK' : 'CONNECTING'}</div>
-				{row('FROM', 'CLAUDE', 0.45, 92)}
-				{row('TO', '621', 0.75, 92)}
-				<div style={{opacity: blinkIn(T, 1.05), marginTop: 26}}><Wave T={T} w={560} h={74} n={70} /></div>
+			<div style={{position: 'absolute', left: (WIDTH - W) / 2, top: 292, width: W, opacity: 1 - ramp(T, M.leave, M.leave + 0.35), transform: `translateX(${jump}px) skewX(${-jump * 0.25}deg)`, textShadow: f ? `${c}px 0 rgba(255,60,40,0.75), ${-c}px 0 rgba(40,140,255,0.75)` : undefined}}>
+				<div style={{textAlign: 'center', height: 48}}>
+					<div style={{display: 'inline-block', padding: '0 14px', fontFamily: COND, fontWeight: 600, fontSize: 30, lineHeight: '44px', letterSpacing: '0.12em', background: linked ? HOT : 'transparent', color: linked ? '#0a0704' : HOT, border: `2px solid ${HOT}`, textShadow: 'none', opacity: linked ? 1 : Math.floor(T * 8) % 2 ? 1 : 0.35}}>{linked ? 'COMM LINK' : 'CONNECTING'}</div>
+				</div>
+				<div style={{display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', marginTop: 34}}>
+					<Party T={T} at={M.call + 0.45} label="FROM" name="CLAUDE" />
+					{/* the line between them is drawn until the link stands */}
+					<div style={{flex: 1, height: 2, marginBottom: 66, background: HAIR}}><div style={{width: `${100 * ramp(T, M.call + 0.6, M.linked)}%`, height: 2, background: HOT}} /></div>
+					<Party T={T} at={M.call + 0.75} label="TO" name="621" right />
+				</div>
+				<div style={{opacity: blinkIn(T, M.call + 1.05), marginTop: 44}}><Wave T={T} h={150} n={93} /></div>
 			</div>
 		</div>
 	);
 };
-export const Call = () => { const T = useCurrentFrame() / FPS; return T < M.title ? <Big T={T} /> : null; };
+export const Call = () => { const T = useCurrentFrame() / FPS; return T < M.call ? <Logos /> : T < M.title ? <Line T={T} /> : null; };
