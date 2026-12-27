@@ -71,7 +71,7 @@ COMP=Search ./render.sh render out/shonan-it-search.mp4 --concurrency=3 --crf=15
 `out/shonan-it-mission.mp4`。21秒の「私を探す」版(標準の見た目)の前後に場面を足し、走行部分は時計を伸ばして使い回しています。
 
 - 時間割と時計の伸縮: `src/mission/timeline.ts`(`M` が場面の時刻、`KEYS` が21秒版との対応)
-- 冒頭の通信と小窓の顔: `src/comm/face.ts`(顔を点の格子で描く)、`src/mission/call.ts`(カメラ、乱れ、表情、口)、`Call.tsx`(表示)。口の動きは音声から計算: `node scripts/build-lips.ts`(音声を作り直したら実行)。顔の形は `public/face/face.bin`: `node scripts/build-face.ts <ICT-FaceKit の obj のフォルダ> public/face/face.bin 0:1.2,1:-2,3:1,4:-1`
+- 冒頭の通信の顔: `src/comm/face.ts`(顔を点の格子で描く)、`src/mission/call.ts`(カメラ、乱れ、表情、口)、`Call.tsx`(表示)。口の動きは音声から計算: `node scripts/build-lips.ts`(音声を作り直したら実行)。顔の形は `public/face/face.bin`: `node scripts/build-face.ts <ICT-FaceKit の obj のフォルダ> public/face/face.bin 0:1.2,1:-2,3:1,4:-1`
 - 上空の場面: `brief.ts`(カメラと状態)、`MissionHud.tsx`(表示)。資料ボード: `Board.tsx`、`tiles.ts`
 - 作り直す順: `node scripts/build-routes.ts` → `LITE=all node scripts/build-voice-gemini.ts use Vindemiatrix mission` → `node scripts/build-lips.ts` → `node scripts/build-audio.ts mission` → `./scripts/build-tiles.sh <作業フォルダ>` → `./render-mission.sh`
 - 音と画のずれの確認: `node scripts/check-sync-mission.ts`

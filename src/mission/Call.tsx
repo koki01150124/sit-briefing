@@ -1,11 +1,11 @@
-/** The analyst on the line: full picture at the start, a small window later. The face is nobody's: a mix of head models (see CREDITS.md). */
+/** The analyst on the line: full picture at the start of the film, nowhere else. The face is nobody's: a mix of head models (see CREDITS.md). */
 import {useEffect, useLayoutEffect, useRef, useState} from 'react';
 import {cancelRender, continueRender, delayRender, staticFile, useCurrentFrame} from 'remotion';
 import {type CommState, FaceRenderer} from '../comm/face.ts';
 import {DIM, HAIR, HOT, INK, blinkIn, typed} from '../hud/Hud.tsx';
 import {COND} from '../hud/fonts.ts';
 import {FPS, HEIGHT, WIDTH, ramp} from '../timeline.ts';
-import {callState, speech, windowAt} from './call.ts';
+import {callState, speech} from './call.ts';
 import {M} from './timeline.ts';
 
 const Face = ({state, w, h, ss, cols}: {state: CommState; w: number; h: number; ss: number; cols: number}) => {
@@ -42,15 +42,4 @@ const Big = ({T}: {T: number}) => {
 		</div>
 	);
 };
-const IDLE = callState(0);
-const Small = ({T}: {T: number}) => {
-	const v = windowAt(T);
-	return (
-		<div style={{position: 'absolute', left: 56, top: 540, width: 250, height: 330, visibility: v ? 'visible' : 'hidden', clipPath: `inset(${50 - 50 * (v?.open ?? 0)}% 0)`, background: 'rgba(3,5,9,0.86)', border: `1.5px solid ${DIM}`, boxSizing: 'border-box', overflow: 'hidden'}}>
-			<div style={{display: 'flex', justifyContent: 'space-between', padding: '0 10px', fontFamily: COND, fontWeight: 600, fontSize: 21, lineHeight: '32px', letterSpacing: '0.06em', color: INK, borderBottom: `1px solid ${HAIR}`}}><span>CLAUDE</span><span style={{color: HOT}}>COMM</span></div>
-			<Face state={v?.state ?? IDLE} w={247} h={262} ss={3} cols={112} />
-			<div style={{padding: '4px 10px'}}><Wave T={T} w={226} h={22} n={38} /></div>
-		</div>
-	);
-};
-export const Call = () => { const T = useCurrentFrame() / FPS; return T < M.title ? <Big T={T} /> : <Small T={T} />; };
+export const Call = () => { const T = useCurrentFrame() / FPS; return T < M.title ? <Big T={T} /> : null; };

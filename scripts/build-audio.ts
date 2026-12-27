@@ -221,7 +221,6 @@ if (MISSION) {
 	for (let i = 0; i < 46; i++) tick(M.face + 0.95 * (i / 46) ** 0.9, 0.05 + 0.06 * rnd(), rnd() * 1.2 - 0.3);
 	FAULTS.forEach((f) => { let h = 0; const o = phasor(); voice(dry, f.at, 0.24, (t, k) => { if (k % 60 === 0) h = noise(); return (h * 0.7 + Math.sign(o(110)) * 0.25) * (Math.floor(t * 45) % 2 ? 1 : 0.25) * Math.exp(-t * 7); }, 0.24 * f.k, 0.25, 0.25); });
 	{ const f = svf('bp', 1.6), L = M.title - M.leave; voice(dry, M.leave, L, (t) => { const k = t / L; return f(noise(), 900 + 4200 * k * k) * k ** 0.7 * (1 - k ** 8); }, 0.34, (t) => 0.4 - t * 0.6, 0.5); for (let i = 0; i < 40; i++) tick(M.leave + L * rnd(), 0.04 + 0.05 * rnd(), rnd() * 1.6 - 0.8); }
-	NARRATION.slice(2).filter((l) => l.at < M.board || l.at > M.end).forEach((l) => { blip(l.at - 0.2, 1480, 0.03, 0.045, -0.5, 0.2); blip(l.at - 0.15, 1976, 0.03, 0.04, -0.5, 0.2); });
 	// title: one hit, then the briefing walks in half time
 	riser(M.title, 0.8, 0.5); impact(M.title, 0.7); glitch(M.title); riser(M.map, 1.2, 0.6); impact(M.map, 0.5); glitch(M.map);
 	for (let b = M.map; b < M.dive - 0.3; b += 1) {
