@@ -2,7 +2,8 @@ import {useContext, useMemo} from 'react';
 import {useCurrentFrame} from 'remotion';
 import * as THREE from 'three';
 import {Abs, Callout, Chrome, DIM, FilmClock, HAIR, HOT, INK, M, type V2, blinkIn, makeProjector, pad, typed} from '../hud/Hud.tsx';
-import {COND, JP, MONO} from '../hud/fonts.ts';
+import {useWords} from '../hud/english.ts';
+import {COND, MONO} from '../hud/fonts.ts';
 import {applyPose} from '../scene/camera.ts';
 import type {CityData} from '../scene/city.ts';
 import {type Site, latLon} from '../sites/types.ts';
@@ -23,7 +24,7 @@ const hull = (q: V2[]) => {
 
 /** Brackets and outline on the building being checked. */
 export const Check = ({t, i, vols, project}: {t: number; i: number; vols: {p: number[]; h: number}[]; project: (x: number, y: number, z: number) => V2}) => {
-	const c = CHECKS[i], done = t >= c.at + VERDICT, hot = !!c.hit, col = hot && done ? HOT : INK;
+	const {on, say, face} = useWords(), c = CHECKS[i], done = t >= c.at + VERDICT, hot = !!c.hit, col = hot && done ? HOT : INK;
 	const ring = (p: number[], y: number) => { const o: V2[] = []; for (let j = 0; j < p.length; j += 2) o.push(project(p[j], y, p[j + 1])); return o; };
 	const v = vols.map((b) => ({roof: ring(b.p, b.h), base: ring(b.p, 0)})), all = v.flatMap((b) => [...b.roof, ...b.base]);
 	if (!all.every((p) => p.ok)) return null;
@@ -44,7 +45,7 @@ export const Check = ({t, i, vols, project}: {t: number; i: number; vols: {p: nu
 				{[[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => <path key={`${a}${b}`} d={`M${cx + a * w} ${cy + b * (h - L)}V${cy + b * h}H${cx + a * (w - L)}`} fill="none" stroke={col} strokeWidth={3} />)}
 			</svg>
 			<Abs style={{left: lx, top: ly, whiteSpace: 'nowrap', background: 'rgba(2,5,10,0.74)', padding: '6px 16px 8px', borderLeft: `4px solid ${col}`}}>
-				<div style={{fontFamily: JP, fontWeight: 500, fontSize: 34, lineHeight: '46px', color: INK}}>{typed(`${c.bldg}　${c.dept}`, t, c.at, 90)}</div>
+				<div style={{fontFamily: face, letterSpacing: on ? '0.04em' : undefined, fontWeight: 500, fontSize: 34, lineHeight: '46px', color: INK}}>{typed(on ? `${say(c.bldg)} / ${say(c.dept)}` : `${c.bldg}　${c.dept}`, t, c.at, on ? 260 : 90)}</div>
 				<div style={{fontFamily: MONO, fontWeight: 500, fontSize: 20, lineHeight: '28px', color: hot && done ? HOT : DIM}}>
 					{done ? (hot ? `SIGNAL DETECTED ${score}%` : `NO MATCH ${score}%`) : `MATCHING ${(score * ramp(t, c.at, c.at + VERDICT)).toFixed(1)}%`}
 				</div>
@@ -54,23 +55,24 @@ export const Check = ({t, i, vols, project}: {t: number; i: number; vols: {p: nu
 };
 
 /** Everything checked so far, readable for the whole campus part. */
-export const List = ({t}: {t: number}) => (
-	<Abs style={{right: M, top: 150, width: 420, opacity: blinkIn(t, CUE.checks[0] - 0.2)}}>
+export const List = ({t}: {t: number}) => {
+	const {say, face} = useWords();
+	return <Abs style={{right: M, top: 150, width: 420, opacity: blinkIn(t, CUE.checks[0] - 0.2)}}>
 		<div style={{position: 'absolute', inset: '-8px -10px -12px -16px', background: 'rgba(2,5,10,0.7)', zIndex: -1}} />
 		{CHECKS.map((c, i) => {
 			const on = t >= c.at, done = t >= c.at + VERDICT, col = done && c.hit ? HOT : on ? INK : DIM;
 			return (
 				<div key={c.bldg}>
-					{i === 0 || c.hit ? <div style={{fontFamily: JP, fontWeight: 500, fontSize: 18, lineHeight: '30px', color: DIM, marginTop: i ? 8 : 0, borderBottom: `1px solid ${HAIR}`}}>{c.hit ? '情報学部' : '工学部 工学科'}</div> : null}
-					<div style={{display: 'flex', alignItems: 'center', fontFamily: JP, fontWeight: 500, fontSize: 20, lineHeight: '34px', color: col, whiteSpace: 'nowrap', background: on && !done ? 'rgba(219,231,247,0.14)' : done && c.hit ? 'rgba(255,122,46,0.16)' : 'none'}}>
-						<span style={{width: 222}}>{c.hit ? '情報学科' : c.dept}</span><span style={{width: 74}}>{c.bldg}</span>
+					{i === 0 || c.hit ? <div style={{fontFamily: face, fontWeight: 500, fontSize: 18, lineHeight: '30px', color: DIM, marginTop: i ? 8 : 0, borderBottom: `1px solid ${HAIR}`}}>{say(c.hit ? '情報学部' : '工学部 工学科')}</div> : null}
+					<div style={{display: 'flex', alignItems: 'center', fontFamily: face, fontWeight: 500, fontSize: 20, lineHeight: '34px', color: col, whiteSpace: 'nowrap', background: on && !done ? 'rgba(219,231,247,0.14)' : done && c.hit ? 'rgba(255,122,46,0.16)' : 'none'}}>
+						<span style={{width: 222}}>{say(c.hit ? '情報学科' : c.dept)}</span><span style={{width: 74}}>{say(c.bldg)}</span>
 						<span style={{fontFamily: MONO, fontSize: 17}}>{done ? (c.hit ? 'SIGNAL' : 'NO MATCH') : on ? 'MATCHING' : '--'}</span>
 					</div>
 				</div>
 			);
 		})}
-	</Abs>
-);
+	</Abs>;
+};
 
 /** Route from the station; closes in on the campus on arrival. */
 const Route = ({t, data, pos, long}: {long: boolean; t: number; data: CityData; pos: THREE.Vector3}) => {

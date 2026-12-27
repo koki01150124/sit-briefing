@@ -3,7 +3,7 @@ import {useMemo} from 'react';
 import {useCurrentFrame} from 'remotion';
 import * as THREE from 'three';
 import {Abs, Callout, Chrome, DIM, HAIR, HOT, INK, M as EDGE, blinkIn, makeProjector} from '../hud/Hud.tsx';
-import {JP, MONO} from '../hud/fonts.ts';
+import {COND, MONO} from '../hud/fonts.ts';
 import {applyPose} from '../scene/camera.ts';
 import {type Site, latLon} from '../sites/types.ts';
 import {FPS, HEIGHT, WIDTH} from '../timeline.ts';
@@ -20,7 +20,7 @@ const Plan = ({T, pos}: {T: number; pos: THREE.Vector3}) => {
 	return (
 		<Abs style={{right: EDGE, top: 168, width: W, opacity: blinkIn(T, M.station + 0.15)}}>
 			<div style={{position: 'absolute', inset: '-10px -16px -12px', background: 'rgba(2,5,10,0.74)', zIndex: -1}} />
-			<div style={{fontFamily: JP, fontWeight: 500, fontSize: 24, lineHeight: '36px', color: INK, borderBottom: `1px solid ${HAIR}`, marginBottom: 8}}>駅構内図　辻堂駅</div>
+			<div style={{fontFamily: COND, fontWeight: 500, fontSize: 24, lineHeight: '36px', color: INK, borderBottom: `1px solid ${HAIR}`, marginBottom: 8}}>STATION PLAN / TSUJIDO</div>
 			<svg width={W} height={H} style={{display: 'block', overflow: 'hidden'}}>
 				{st.cover.map((c) => <path key={c.i} d={d(c.p, true)} fill="rgba(176,199,230,0.07)" stroke={HAIR} strokeWidth={1} />)}
 				<path d={d(st.platform.p, true)} fill="rgba(176,199,230,0.16)" stroke={INK} strokeWidth={1.6} />
@@ -41,16 +41,16 @@ export const StationHud = ({site}: {site: Site}) => {
 	applyPose(cam, pose);
 	const project = makeProjector(cam), dir = pose.target.clone().sub(pose.pos).normalize(), [la, lo] = latLon(site.lat, site.lon, pose.pos.x, pose.pos.z), g = briefGlitch(T);
 	const vis = (at: number) => (at < 1 ? 1 : 0) * (g > 0.5 && frame % 2 ? 0.55 : 1), spot = (p: THREE.Vector3) => project(p.x, p.y, p.z);
-	const floor = pose.pos.y > UP + 0.6 ? '改札階' : t < AT.top ? 'ホーム' : '地上', at = t < AT.foot ? 0 : t < AT.corner ? AT.foot : AT.corner;
+	const floor = pose.pos.y > UP + 0.6 ? 'GATES' : t < AT.top ? 'PLATFORM' : 'STREET', at = t < AT.foot ? 0 : t < AT.corner ? AT.foot : AT.corner;
 	const rows: [string, string][] = [['LAT', la], ['LON', lo], ['FLOOR', floor], ['SPEED', `${(speed(T) * 3.6).toFixed(0)} km/h`]];
 	return (
 		<div style={{position: 'absolute', inset: 0, transform: `translateX(${g > 0.05 ? Math.sin(frame * 91.7) * g * 14 : 0}px)`, color: INK, fontVariantNumeric: 'tabular-nums', textShadow: '0 0 6px rgba(0,0,0,0.9), 0 0 2px rgba(0,0,0,0.9)'}}>
 			<Chrome t={T} frame={frame} site={site} shot={5} name={['PLATFORM', 'TICKET GATE', 'SOUTH EXIT'][at === 0 ? 0 : at === AT.foot ? 1 : 2]} nameAt={M.station + at} hdg={(Math.atan2(dir.x, -dir.z) * 180) / Math.PI} rows={rows} vis={vis} cross={false} />
 			<Plan T={T} pos={pose.pos} />
-			<Callout t={t} at={0.02} until={1} p={spot(NAME_BOARD)} dx={-190} dy={-130} jp="辻堂駅 ホーム" en={`OSM WAY ${st.platform.id}`} hot />
-			<Callout t={t} at={AT.top - 0.3} until={AT.gate - 0.05} p={spot(P(GATE, UP + 1, -0.02))} dx={-200} dy={-150} jp="改札" en={`OSM NODE ${st.gate.id}`} hot />
-			<Callout t={t} at={AT.gate} until={AT.down} p={spot(P((PASS.a0 + PASS.a1) / 2, UP + 0.1, EXIT.b))} dx={-200} dy={-190} jp="自由通路" en="OSM WAY 560333291" />
-			<Callout t={t} at={AT.down - 0.1} until={AT.out + 0.1} p={spot(P(EXIT.east, LOW * 0, EXIT.b))} dx={-200} dy={-170} jp="南口 階段" en="OSM WAY 560333289" />
+			<Callout t={t} at={0.02} until={1} p={spot(NAME_BOARD)} dx={-190} dy={-130} jp="TSUJIDO PLATFORM" en={`OSM WAY ${st.platform.id}`} hot />
+			<Callout t={t} at={AT.top - 0.3} until={AT.gate - 0.05} p={spot(P(GATE, UP + 1, -0.02))} dx={-200} dy={-150} jp="TICKET GATES" en={`OSM NODE ${st.gate.id}`} hot />
+			<Callout t={t} at={AT.gate} until={AT.down} p={spot(P((PASS.a0 + PASS.a1) / 2, UP + 0.1, EXIT.b))} dx={-200} dy={-190} jp="PASSAGE" en="OSM WAY 560333291" />
+			<Callout t={t} at={AT.down - 0.1} until={AT.out + 0.1} p={spot(P(EXIT.east, LOW * 0, EXIT.b))} dx={-200} dy={-170} jp="SOUTH EXIT STAIRS" en="OSM WAY 560333289" />
 		</div>
 	);
 };

@@ -66,21 +66,40 @@ COMP=Search ./render.sh render out/shonan-it-search.mp4 --concurrency=3 --crf=15
 | `white` | 白い未来。白い模型の街に黒い線とオレンジ |
 
 
-## 長い版(88秒)
+## 長い版(109秒)
 
 `out/shonan-it-mission.mp4`。21秒の「私を探す」版(標準の見た目)の前後に場面を足し、走行部分は時計を伸ばして使い回しています。
 
+あらすじ: 監視者が一人の人物を捜索する。宇宙から最終確認地点の渋谷スクランブル交差点へ降りて街を再構築し、現在の通行人を照合するが対象はいない。過去の記録を遡って対象を見つけ、鉄道網を追跡して辻堂駅へ、さらに湘南工科大学1号館1階の AI R&D Center へ。対象は、この映像を Claude Code で作っている本人。氏名は発見まで伏せる。
+
+- 物語の文字(捜索記録): `src/mission/story.ts`(文と時刻)、`Log.tsx`(表示)
+- ナレーションは今は入れていない(`src/mission/narration.ts` の `VOICED`)。台本は前の話のものなので、戻すときは書き直す
+- 交差点の照合、記録の巻き戻し、駅までの追跡(5.5〜16.5秒): `src/approach/crowd.ts`(人の動き、記録の時間、本人の足取り)、`CrossingHud.tsx`(表示)、カメラは `path.ts` の `low`
 - 時間割と時計の伸縮: `src/mission/timeline.ts`(`M` が場面の時刻、`KEYS` が21秒版との対応)
-- 冒頭のロゴ(まとめてフェードイン・フェードアウト): `src/mission/Logos.tsx`。画像は `public/logo/lockup.png`
-- 冒頭の通信画面: `src/mission/Call.tsx`(表示)、`call.ts`(乱れ、声の大きさ)。波形は音声から計算: `node scripts/build-levels.ts`(音声を作り直したら実行)
+- 渋谷の街を組み上げ、急上昇して鉄道網で路線を探し、線路沿いに辻堂へ移動する場面(0〜28.75秒): `src/approach/`。`path.ts`(カメラ、輪の広がり、移動)、`shaders.ts`(地球、写真、破線の建物、線路)、`scene.ts`(形)、`ApproachHud.tsx`(表示)、`geo.ts`(緯度経度と座標の変換)。組み上げの順は線路 → 道路・横断歩道 → 建物の枠 → 建物
+- 渋谷の画像とデータ: `scripts/build-earth.sh <作業フォルダ>`(地理院タイルと NASA の画像 → `public/earth/`、ImageMagick が必要)、`node scripts/build-approach.ts`(PLATEAU と OSM → `public/data/shibuya.json`、`src/approach/line.json`)。入力のファイルと Overpass の問い合わせは `scripts/build-approach.ts` の冒頭
+- 渋谷の画質(2.5〜18.2秒): `src/approach/quality.ts`。props の `quality` で A(改善前)、B(光とAO)、C(B+霞と輪郭線)、D(C+材質・発光部分のにじみ・粒子)、E(D の光で、建物は黒い面と白い輪郭線だけ。窓・屋上の設備・陰影なし)を切り替える。既定は E
+- HUD の大きさ・粗さ・走査線: `src/hud/Tube.tsx`、画面の湾曲の強さ: `src/hud/crt.ts` の `BEND`(長い版だけ)。横に走るノイズの回数: `src/mission/tear.ts`
+- カメラの動き: `src/scene/rig.ts`。1カットはほぼ静止した1枚の画で、ごく遅く回り込み、寄り続ける。大きな動きは1回だけで、揺れや傾きは付けない。`shot` に `[いつ, どこへ, 1秒あたりの動き, 何秒かけて]` を並べる。別の場所へは動かず、段(`src/mission/zoom.ts`)で切り替える。指示は渋谷 `src/approach/path.ts`、地図 `src/mission/brief.ts`、大学 `src/mission/survey.ts`・`select.ts`
+- 画面の文字: 長い版は英語の大文字だけ、字幕(`story.ts`)は日本語。ほかの版と共用する部品の言い換えは `src/hud/english.ts`
+- 一瞬だけ見える実写: `src/approach/photo.ts`。`FLASHES` が時刻、`SHARE` が1コマごとの実写の割合。素材は `node scripts/build-photo.ts <作業フォルダ>` → `public/photo/`(PLATEAU 渋谷区2025 LOD2 の写真テクスチャと、地理院の航空写真)
+- 渋谷の人と車: `src/approach/pixels.ts`。1人・1台を、細い線の上に立つ四角い点(ピン)で描き、後ろに軌跡の線を残す。位置は1秒に7.5回だけ、決まった歩幅(`HOP`: 人0.8m、車5m、電車8m)で飛び飛びに更新する。交差点の人の点の大きさは `src/approach/crowd.ts` の `SIZE`
+- 渋谷の組み上げ(2.5〜3.5秒): 線路 → 道路 → 道路まわり → 建物 → 人・車・電車。0.1〜0.2秒差の波が画面の手前から奥へ広がり、1秒で揃う。波の起点は `src/approach/transfer.ts` の `FROM`。順番と速さは `src/mission/timeline.ts` と `src/approach/path.ts` の `sent`(1回目のスキャン)・`set`(2回目)、転送中の点群は `src/approach/transfer.ts`、輪郭を走る橙のノイズは `src/approach/shaders.ts` の `frameVert`(`0.055` が頻度)。歩道橋・高架・信号・街灯・バス停・街路樹は `node scripts/build-street.ts <Overpass の回答.json>` → `public/data/street.json`(高さは推定)
+- 渋谷の等高線(2.5〜5.5秒): `node scripts/build-relief.ts <標高タイルの作業フォルダ>` → `public/data/relief.json`(足りないタイルは取得する)。高さの強調は `src/approach/relief.ts` の `reliefAt`。交差点へ寄る瞬間に平らへ戻る
+- 鉄道網と経路の探索(17.5〜24.5秒): `node scripts/build-network.ts <N02-24_RailroadSection.geojson> <N02-24_Station.geojson>` → `public/data/network.json`。渋谷から線路に沿って何 m かを全路線で計算してあり、その順に光が広がる
+- 冒頭のロゴ(地球の上にまとめてフェードイン・フェードアウト): `src/mission/Logos.tsx`。画像は `public/logo/lockup.png`
 - 上空の場面: `brief.ts`(カメラと状態)、`MissionHud.tsx`(表示)。資料ボード: `Board.tsx`、`tiles.ts`
-- 通りの直線での360度回転(33〜34.25秒): `src/search/ride.ts` の `SPIN`(21秒版の時計)。21秒版には入らない
-- 5つの学科棟を上空から順に照合して1号館を選ぶ場面(39.6〜57.75秒): `select.ts`(カメラ、建物を包む光、判定の時刻)、`SelectHud.tsx`
-- 選んだ1号館をロックして壁を透かす場面(50〜57秒): `xray.ts`(走査面、階の輪郭、熱源の時刻)、`TargetHud.tsx`。室内は `src/search/interior.ts` の `through`
-- 最後に本人のノートPCの画面へ突入してロゴへ抜ける場面(80.5〜84秒): `plunge.ts`(カメラ、画面の絵、画素)、`PlungeHud.tsx`
-- 大学に着いたときの上昇と壁を登るスキャン(35.75〜39.6秒): `survey.ts`(カメラ、光の帯)、`SurveyHud.tsx`(表示)。帯の見た目は `src/scene/shaders.ts` の `uBold`
-- 辻堂駅の構内(21.5〜27.5秒): `src/station/`。`path.ts`(通り道とカメラ)、`model.ts`(形、案内板、人)、`StationHud.tsx`(構内図)。元データ `station.json` は `node scripts/build-station.ts [Overpass の応答.json]` で作る(ファイルを渡さなければ Overpass API に問い合わせる)
-- 作り直す順: `node scripts/build-routes.ts` → `LITE=all node scripts/build-voice-gemini.ts use Vindemiatrix mission` → `node scripts/build-levels.ts` → `node scripts/build-audio.ts mission` → `./scripts/build-tiles.sh <作業フォルダ>` → `./render-mission.sh`
+- 通りの直線での360度回転(54〜55.25秒): `src/search/ride.ts` の `SPIN`(21秒版の時計)。21秒版には入らない
+- 5つの学科棟を上空から順に照合して1号館を選ぶ場面(60.6〜78.75秒): `select.ts`(カメラ、建物を包む光、判定の時刻)、`SelectHud.tsx`
+- 選んだ1号館をロックして壁を透かす場面(71〜78秒): `xray.ts`(走査面、階の輪郭、熱源の時刻)、`TargetHud.tsx`。室内は `src/search/interior.ts` の `through`
+- 最後に本人のノートPCの画面へ突入してロゴへ抜ける場面(101.5〜105秒): `plunge.ts`(カメラ、画面の絵、画素)、`PlungeHud.tsx`
+- 大学に着いたときの上昇と壁を登るスキャン(56.75〜60.6秒): `survey.ts`(カメラ、光の帯)、`SurveyHud.tsx`(表示)。帯の見た目は `src/scene/shaders.ts` の `uBold`
+- 階段状のデジタルな拡大(1段で一気に寄り、粗いブロックとノイズが出て、走査線が下りると鮮明になる): `src/mission/zoom.ts`。`FALL` 宇宙→渋谷の8段、`DOWN` `FIND` 交差点、`MAP` 鉄道網、`LENS` `LOOK` 1号館のロックと透視。音も同じ時刻を読む
+- 横に一瞬走るノイズ(画面が帯状に左右へずれ、色がにじみ、光の筋が走る。4〜5コマ): `src/mission/tear.ts` が時刻と形、`src/mission/Tear.tsx` が描画。HUDと字幕も一緒にずれる。拡大の段と、発見直前の静けさには入れない。音も同じ時刻を読む
+- スキャンの帯が届いた所のノイズ(点の格子が欠け、2コマごとに変わり、2本目の帯か判定で元に戻る): `src/scene/shaders.ts` の `arrive`、学科棟の光の殻は `select.ts`。長さと点の間隔は `survey.ts` と `select.ts` の `noise`。`--props='{"noise":false}'` で切れる
+- `render.sh` は途中の画像を PNG で受け渡す(既定の JPEG 品質80では細い線が崩れる)
+- 辻堂駅の構内(42.5〜48.5秒): `src/station/`。`path.ts`(通り道とカメラ)、`model.ts`(形、案内板、人)、`StationHud.tsx`(構内図)。元データ `station.json` は `node scripts/build-station.ts [Overpass の応答.json]` で作る(ファイルを渡さなければ Overpass API に問い合わせる)
+- 作り直す順: `node scripts/build-routes.ts` → (ナレーションを戻すなら `LITE=all node scripts/build-voice-gemini.ts use Vindemiatrix mission` →)`node scripts/build-audio.ts mission` → `./scripts/build-tiles.sh <作業フォルダ>` → `./render-mission.sh`
 - 音と画のずれの確認: `node scripts/check-sync-mission.ts`
 - 語尾の高さの確認: `node scripts/check-endings.ts`。台本は `src/mission/narration.ts`(同じ語尾を続けない、皮肉は強め)。話す速さは録音後に1.4倍(`PACE=1.5` などで変更)。行を書き換えたら `MORAE`(拍数)も直す
 

@@ -7,3 +7,6 @@ out
 # raw answers of the voice service and mixes: large, rebuilt by scripts/
 assets/voice-gemini
 public/audio/*.wav
+
+# 有料記事の写しを含むので公開しない
+references/

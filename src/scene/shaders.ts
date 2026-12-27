@@ -4,9 +4,11 @@ uniform float uTime, uRise, uMap, uGain;
 uniform vec4 uScan[2];      // x, z, radius, strength
 uniform vec3 uCam;
 uniform float uFog, uClimb;
+uniform vec4 uNoise;        // data coming in behind the first wave: metres until the second pass sets it, size of a cell, tick, on
 const vec3 LINE = vec3(0.62, 0.78, 1.0);
 const vec3 HOT = vec3(1.0, 0.235, 0.035);
 float hash(vec2 p){ p = fract(p*vec2(123.34, 456.21)); p += dot(p, p+45.32); return fract(p.x*p.y); }
+float cellHash(vec2 p){ vec3 q = fract(vec3(p.xyx)*0.1031); q += dot(q, q.yzx+33.33); return fract((q.x+q.y)*q.z); }
 float riseOf(float d){ float k = clamp((uRise-d)/260.0, 0.0, 1.0); k = 1.0-k; return 1.0-k*k*k*k; }
 // path length of the wave: across the ground, up the wall, over the roof
 float scanDist(vec4 s, vec3 p){ return s.z - (length(p.xz-s.xy) + uClimb*max(p.y,0.0)); }
@@ -22,6 +24,23 @@ float shadowAt(vec3 p, vec3 n){
   for(int i=-1;i<=1;i++) for(int j=-1;j<=1;j++)
     s += step(c.z-0.0006, texture2D(uShadow, c.xy+vec2(float(i),float(j))*uTexel*1.3).r);
   return s/9.0;
+}`;
+
+/** What the wave has just reached arrives as a lattice of points with holes that change every tick; the second pass sets it. q = metres on the surface. */
+const arriveGlsl = /* glsl */ `
+vec3 arrive(vec3 col, vec3 light, vec3 p, vec2 q){
+  vec2 g = q/max(uNoise.y, 0.01); vec2 w = fwidth(g); float aa = max(max(w.x, w.y), 1e-4);
+  float f = scanDist(uScan[0], p), on = uNoise.w*smoothstep(0.0, 0.25, uScan[0].w);
+  if(on<=0.0 || f<=0.0) return col+light;
+  float k = clamp(f/uNoise.x, 0.0, 1.0), zone = on*smoothstep(0.0, 5.0, f)*step(f, uNoise.x);
+  vec2 id = floor(g);
+  float pt = mix(1.0-smoothstep(0.34-aa, 0.34+aa, length(fract(g)-0.5)), 0.36, smoothstep(0.30, 0.60, aa));
+  float keep = step(cellHash(id+uNoise.z*7.31), mix(0.42, 0.90, k));                                 // single points
+  keep *= step(mix(0.34, 0.06, k), cellHash(floor(id/vec2(9.0,3.0))+uNoise.z*3.17+50.0));             // whole packets
+  vec3 got = (light*2.1 + col*2.4 + LINE*0.030)*pt*keep + col*0.30 + light*0.10;
+  float set = max(f-uNoise.x, 0.0), px = max(fwidth(f), 1e-4);
+  vec3 second = vec3(1.0,0.62,0.40)*step(uNoise.x, f)*exp(-set/max(0.8, px*1.2))*0.42*on*(1.0-smoothstep(12.0,60.0,px));
+  return mix(col+light, got, zone) + second;
 }`;
 
 /** Surface response to the wave: sharp front, contour lines and a decaying wash. */
@@ -54,7 +73,7 @@ vec3 scanLight(vec3 p, float wall){
     o += HOT*uScan[i].w*(1.0-smoothstep(12.0,60.0,px))*(front*3.4 + body*0.42*k + wash*(0.055 + line*0.5)*k);
   }
   return o;
-}`;
+}` + arriveGlsl;
 
 export const cityVert = common + /* glsl */ `
 attribute vec4 aInfo; attribute float aDist;
@@ -97,7 +116,7 @@ void main(){
   }
   float f = fogOf(vP);
   col = mix(vec3(0.0011,0.0017,0.0028), col, f);
-  col += scanLight(vP, wall)*mix(0.35,1.0,f);
+  col = arrive(col, scanLight(vP, wall)*mix(0.35,1.0,f), vP, wall>0.5 ? vec2(vI.x, vP.y) : vP.xz);
   gl_FragColor = vec4(col*uGain, 1.0);
 }`;
 
@@ -143,6 +162,10 @@ void main(){
     float sp = max(s, 0.0); float k = step(0.0,s)*(exp(-sp/14.0)*2.4+exp(-sp/75.0)*0.75);
     col = mix(col, col*0.35, clamp(k,0.0,1.0)) + HOT*k*uScan[i].w*max(vI,0.3)*mix(0.25,1.0,f);
   }
+  if(uNoise.w>0.0 && uScan[0].w>0.0){ // outlines break up with the surface they belong to
+    float s = scanDist(uScan[0], vP), k = clamp(s/uNoise.x, 0.0, 1.0); vec3 c = floor(vP/(uNoise.y*2.5));
+    float gap = step(0.0,s)*step(s,uNoise.x)*step(cellHash(c.xz+c.y*17.0+uNoise.z*5.7), mix(0.62,0.12,k)); a *= 1.0-gap*0.88*uNoise.w*smoothstep(0.0,0.25,uScan[0].w);
+  }
   gl_FragColor = vec4(col*uGain, a*mix(0.05,1.0,pow(f,1.3)));
 }`;
 
@@ -164,7 +187,7 @@ void main(){
   col *= step(r, uMap);
   col = mix(vec3(0.0011,0.0017,0.0028), col, f);
   col += LINE*0.42*exp(-abs(r-uMap)/4.0)*step(uMap,1e5)*step(1.0,uMap);
-  col += scanLight(vP, 0.0)*mix(0.3,1.0,f);
+  col = arrive(col, scanLight(vP, 0.0)*mix(0.3,1.0,f), vP, vP.xz);
   gl_FragColor = vec4(col*uGain,1.0);
 }`;
 
@@ -216,7 +239,7 @@ void main(){
   vec3 col = fill + LINE*(edge*(0.018+0.03*c)*mix(0.45,1.0,thin) + dash*0.06*thin);
   col += LINE*0.3*exp(-abs(r-uMap)/50.0)*edge*step(uMap,1e5);
   col = mix(vec3(0.0011,0.0017,0.0028), col, f);
-  col += scanLight(vP, 0.0)*mix(0.3,1.0,f);
+  col = arrive(col, scanLight(vP, 0.0)*mix(0.3,1.0,f), vP, vP.xz);
   gl_FragColor = vec4(col*uGain, 1.0);
 }`;
 

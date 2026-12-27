@@ -53,14 +53,16 @@ const inside = (p: number[], x: number, z: number) => {
 };
 
 /** Solid faces and outline segments of all buildings. */
-export const buildCity = (data: CityData, pick: (index: number) => boolean = () => true) => {
+/** `land` = height of the ground at a place; then each building also carries the lowest height under it (aLift). */
+export const buildCity = (data: CityData, pick: (index: number) => boolean = () => true, land?: (x: number, z: number) => number, /** bare blocks: no plant on the roofs, all edges alike */ plain = false, /** these get 2 added to their number */ marked?: Set<number>) => {
 	const pos = new Buf(1 << 22), nor = new Buf(1 << 22), info = new Buf(1 << 22), dist = new Buf(1 << 21);
 	const la = new Buf(1 << 21), lb = new Buf(1 << 21), lm = new Buf(1 << 21);
+	const lift = new Buf(land ? 1 << 21 : 1), liftL = new Buf(land ? 1 << 20 : 1); let foot = 0;
 
 	const extrude = (p: number[], y0: number, y1: number, H: number, d: number, seed: number, bright: number) => {
 		const n = p.length / 2;
 		const v = (x: number, y: number, z: number, nx: number, ny: number, nz: number, u: number, w: number) => {
-			pos.push(x, y, z); nor.push(nx, ny, nz); info.push(u, w, H, seed); dist.push(d);
+			pos.push(x, y, z); nor.push(nx, ny, nz); info.push(u, w, H, seed); dist.push(d); if (land) lift.push(foot);
 		};
 		for (let i = 0; i < n; i++) {
 			const j = (i + 1) % n;
@@ -71,13 +73,14 @@ export const buildCity = (data: CityData, pick: (index: number) => boolean = () 
 			v(ax, y0, az, nx, 0, nz, 0, L); v(bx, y1, bz, nx, 0, nz, L, L); v(ax, y1, az, nx, 0, nz, 0, L);
 			// outlines: roof, base, and verticals only at real corners
 			la.push(ax, y1, az); lb.push(bx, y1, bz); lm.push(d, bright);
-			la.push(ax, y0 + 0.05, az); lb.push(bx, y0 + 0.05, bz); lm.push(d, bright * (y0 === 0 ? 0.28 : 0.6));
+			la.push(ax, y0 + 0.05, az); lb.push(bx, y0 + 0.05, bz); lm.push(d, bright * (plain ? 0.8 : y0 === 0 ? 0.28 : 0.6));
 			const h = (i + n - 1) % n;
 			const px = ax - p[h * 2], pz = az - p[h * 2 + 1], pl = Math.hypot(px, pz) || 1;
 			const turn = Math.abs(px * (bz - az) - pz * (bx - ax)) / (pl * L);
-			if (turn > 0.35) { la.push(ax, y0, az); lb.push(ax, y1, az); lm.push(d, bright * 0.62); }
+			if (turn > 0.35) { la.push(ax, y0, az); lb.push(ax, y1, az); lm.push(d, bright * (plain ? 1 : 0.62)); }
 		}
 		for (const i of earcut(p)) v(p[i * 2], y1, p[i * 2 + 1], 0, 1, 0, 0, 0);
+		if (land) while (liftL.n < lm.n / 2) liftL.push(foot);
 	};
 
 	data.buildings.forEach((b, idx) => {
@@ -87,11 +90,12 @@ export const buildCity = (data: CityData, pick: (index: number) => boolean = () 
 		const rnd = mulberry(idx * 7919 + 13);
 		const seed = rnd();
 		// taller blocks read brighter than the low residential carpet
-		const weight = 0.36 + 0.64 * Math.min(1, Math.max(0, (b.h - 5) / 20));
-		extrude(b.p, 0, b.h, b.h, d, seed, weight);
+		const weight = (plain ? 0.62 : 0.36) + (plain ? 0.38 : 0.64) * Math.min(1, Math.max(0, (b.h - 5) / 20));
+		if (land) { foot = 1e9; for (let i = 0; i < b.p.length; i += 2) foot = Math.min(foot, land(b.p[i], b.p[i + 1])); }
+		extrude(b.p, 0, b.h, b.h, d, marked?.has(idx) ? seed + 2 : seed, weight);
 		const area = areaOf(b.p);
 		// procedural rooftop plant on larger blocks (dressing, not source data)
-		if (area > 260 && b.h > 9 && d < 1300) {
+		if (!plain && area > 260 && b.h > 9 && d < 1300) {
 			let best = 0, ang = 0;
 			for (let i = 0; i < b.p.length; i += 2) {
 				const j = (i + 2) % b.p.length;
@@ -124,6 +128,7 @@ export const buildCity = (data: CityData, pick: (index: number) => boolean = () 
 	geo.setAttribute('aDist', new THREE.BufferAttribute(dist.done(), 1));
 
 	const lines = lineGeometry(la.done(), lb.done(), lm.done());
+	if (land) { geo.setAttribute('aLift', new THREE.BufferAttribute(lift.done(), 1)); const l = new THREE.InstancedBufferAttribute(liftL.done(), 1); lines.setAttribute('aLift', l); lines.setAttribute('aLiftB', l); }
 	return {geo, lines};
 };
 

@@ -3,7 +3,7 @@ import {useMemo} from 'react';
 import {useCurrentFrame} from 'remotion';
 import * as THREE from 'three';
 import {Abs, Chrome, DIM, HAIR, HOT, INK, M as EDGE, blinkIn, makeProjector, typed} from '../hud/Hud.tsx';
-import {JP, MONO} from '../hud/fonts.ts';
+import {COND, MONO} from '../hud/fonts.ts';
 import {applyPose} from '../scene/camera.ts';
 import type {CityData} from '../scene/city.ts';
 import {Check, List} from '../search/RideHud.tsx';
@@ -29,9 +29,9 @@ export const SelectHud = ({data, site}: {data: CityData; site: Site}) => {
 			{aim ? <TargetHud T={T} vols={vols[4]} project={project} pos={pose.pos} /> : null}
 			{T < M.acquire ? <Abs style={{left: EDGE, top: 168, width: 330, isolation: 'isolate', opacity: blinkIn(T, M.checks[0] - 0.2)}}>
 				<div style={{position: 'absolute', inset: '-10px -16px -14px', background: 'rgba(2,5,10,0.66)', zIndex: -1}} />
-				<div style={{fontFamily: JP, fontWeight: 500, fontSize: 24, lineHeight: '36px'}}>{hit ? '選択' : '学科棟 選択スキャン'}</div>
-				{hit ? <div style={{fontFamily: JP, fontWeight: 600, fontSize: 68, lineHeight: '80px', color: HOT}}>{typed('1号館', T, M.chosen, 30)}</div>
-					: <div style={{fontFamily: MONO, fontWeight: 500, fontSize: 72, lineHeight: '80px'}}>{n}<span style={{fontSize: 30, color: DIM}}> / {CHECKS.length} 棟</span></div>}
+				<div style={{fontFamily: COND, fontWeight: 500, fontSize: 24, lineHeight: '36px'}}>{hit ? 'SELECTED' : 'DEPARTMENT SCAN'}</div>
+				{hit ? <div style={{fontFamily: COND, fontWeight: 600, fontSize: 68, lineHeight: '80px', color: HOT}}>{typed('BUILDING 1', T, M.chosen, 30)}</div>
+					: <div style={{fontFamily: MONO, fontWeight: 500, fontSize: 72, lineHeight: '80px'}}>{n}<span style={{fontSize: 30, color: DIM}}> / {CHECKS.length} BLDGS</span></div>}
 				<div style={{height: 3, background: HAIR, marginTop: 8}}><div style={{width: `${(100 * n) / CHECKS.length}%`, height: 3, background: HOT}} /></div>
 			</Abs> : null}
 			{T < M.acquire || T >= M.drop + 1 ? <List t={t} /> : null}

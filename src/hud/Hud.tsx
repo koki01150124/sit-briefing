@@ -6,6 +6,7 @@ import type {CityData} from '../scene/city.ts';
 import {glitchAt} from '../scene/renderer.ts';
 import {CUE, FPS, HEIGHT, SHOTS, WIDTH, activeScan, clamp01, easeOut, lerp, ramp, riseFront, scanRadius, shotAt} from '../timeline.ts';
 import {type LockTarget, type Site, latLon} from '../sites/types.ts';
+import {useWords} from './english.ts';
 import {COND, JP, MONO} from './fonts.ts';
 
 export const INK = '#dbe7f7';
@@ -20,7 +21,30 @@ export const typed = (s: string, t: number, at: number, cps = 40) => s.slice(0, 
 /** On/off flicker for the first few frames of an element. */
 export const blinkIn = (t: number, at: number) => (t < at ? 0 : t < at + 0.034 ? 0.9 : t < at + 0.067 ? 0.15 : t < at + 0.1 ? 0.7 : 1);
 
-export const Abs = ({children, style}: {children: ReactNode; style: CSSProperties}) => <div style={{position: 'absolute', ...style}}>{children}</div>;
+/** `small` = size of every block, `shade` = strength of the dark bands behind the HUD, which are then drawn by the film itself (Shade). */
+export const HudLook = createContext<{small: number; shade: number} | null>(null);
+/** A block of the HUD. A smaller one shrinks towards the edge or the point it hangs on. */
+export const Abs = ({children, style}: {children: ReactNode; style: CSSProperties}) => {
+	const k = useContext(HudLook)?.small ?? 1; if (k === 1) return <div style={{position: 'absolute', ...style}}>{children}</div>;
+	const both = style.left !== undefined && style.right !== undefined, x = style.textAlign === 'center' || both ? 'center' : style.right !== undefined ? 'right' : 'left', y = style.bottom !== undefined ? 'bottom' : 'top';
+	// the panels under the title move up with it
+	return <div style={{position: 'absolute', transform: `scale(${k})`, transformOrigin: `${x} ${y}`, ...style, ...(style.top === 168 ? {top: 46 + 122 * k} : {})}}>{children}</div>;
+};
+/** Dark bands behind the top and the bottom of the HUD. */
+export const Shade = ({k = 1}: {k?: number}) => (
+	<div style={{position: 'absolute', inset: 0, opacity: k}}>
+		<div style={{position: 'absolute', inset: 0, background: 'linear-gradient(180deg, rgba(0,0,0,0.62) 0, rgba(0,0,0,0) 190px, rgba(0,0,0,0) 760px, rgba(0,0,0,0.72) 1080px)'}} />
+		<div style={{position: 'absolute', left: 0, bottom: 0, width: 1100, height: 330, background: 'radial-gradient(ellipse 100% 100% at 0% 100%, rgba(0,2,5,0.88) 0, rgba(0,2,5,0.7) 50%, rgba(0,2,5,0) 100%)'}} />
+	</div>
+);
+export const Credit = ({opacity = 1, text = '3D都市モデル（Project PLATEAU）（国土交通省）を加工して作成　© OpenStreetMap contributors'}: {opacity?: number; text?: string}) => (
+	<div style={{position: 'absolute', left: M, right: M, bottom: 42, display: 'flex', justifyContent: 'space-between', fontFamily: JP, fontWeight: 500, fontSize: 14, lineHeight: '20px', color: DIM, opacity}}>
+		<span>{text}</span>
+	</div>
+);
+/** In a film with a look of its own the credit has to stay legible: it lays it over the picture itself. */
+const Sources = ({opacity}: {opacity: number}) => (useContext(HudLook) ? null : <Credit opacity={opacity} />);
+const Bands = () => (useContext(HudLook) ? null : <Shade />);
 
 export type V2 = {x: number; y: number; ok: boolean};
 export const makeProjector = (cam: THREE.PerspectiveCamera) => (x: number, y: number, z: number): V2 => {
@@ -74,6 +98,7 @@ const HeadingTape = ({hdg}: {hdg: number}) => {
 };
 
 export const Callout = ({at, t, p, dx, dy, jp, en, sub, hot, until = 99}: {until?: number; at: number; t: number; p: V2; dx: number; dy: number; jp: string; en: string; sub?: string; hot?: boolean}) => {
+	const small = useContext(HudLook)?.small ?? 1, {on, say, face} = useWords(), main = say(jp), second = on && en === main ? '' : en;
 	if (t < at || t > until || !p.ok || p.x < 40 || p.x > WIDTH - 40 || p.y < 40 || p.y > HEIGHT - 40) return null;
 	const k = easeOut(ramp(t, at, at + 0.25));
 	const c = hot ? HOT : INK;
@@ -84,13 +109,13 @@ export const Callout = ({at, t, p, dx, dy, jp, en, sub, hot, until = 99}: {until
 			<svg width={WIDTH} height={HEIGHT} style={{position: 'absolute', inset: 0}}>
 				<circle cx={p.x} cy={p.y} r={lerp(16, 5, k)} fill="none" stroke={c} strokeWidth={1.5} />
 				<circle cx={p.x} cy={p.y} r={1.8} fill={c} />
-				<path d={`M${p.x + (dx * 5) / Math.hypot(dx, dy)} ${p.y + (dy * 5) / Math.hypot(dx, dy)} L${ex} ${ey} h${dir * wide}`} fill="none" stroke={c} strokeWidth={1.25} strokeOpacity={0.85}
+				<path d={`M${p.x + (dx * 5) / Math.hypot(dx, dy)} ${p.y + (dy * 5) / Math.hypot(dx, dy)} L${ex} ${ey} h${dir * wide * small}`} fill="none" stroke={c} strokeWidth={1.25} strokeOpacity={0.85}
 					pathLength={1} strokeDasharray={1} strokeDashoffset={1 - k} />
 			</svg>
-			<Abs style={{left: dir > 0 ? ex + 10 : ex - wide, top: ey - 34, width: wide, whiteSpace: 'nowrap'}}>
+			<Abs style={{left: dir > 0 ? ex + 10 * small : ex - wide * small, top: ey - 34 * small, width: wide, whiteSpace: 'nowrap'}}>
 				<div style={{position: 'absolute', left: -10, right: 0, top: -4, bottom: -5, background: 'rgba(2,5,10,0.66)', zIndex: -1, opacity: k}} />
-				<div style={{fontFamily: JP, fontWeight: 500, fontSize: 21, lineHeight: '30px', color: INK}}>{typed(jp, t, at + 0.12, 45)}</div>
-				<div style={{fontFamily: MONO, fontSize: 14, lineHeight: '20px', color: DIM, marginTop: 7}}>{typed(en, t, at + 0.2, 70)}</div>
+				<div style={{fontFamily: face, fontWeight: 500, fontSize: on ? 24 : 21, letterSpacing: on ? '0.05em' : undefined, lineHeight: '30px', color: INK}}>{typed(main, t, at + 0.12, 45)}</div>
+				{second ? <div style={{fontFamily: MONO, fontSize: 14, lineHeight: '20px', color: DIM, marginTop: 7}}>{typed(second, t, at + 0.2, 70)}</div> : null}
 				{sub ? <div style={{fontFamily: MONO, fontSize: 14, lineHeight: '20px', color: hot ? HOT : DIM}}>{typed(sub, t, at + 0.35, 70)}</div> : null}
 			</Abs>
 		</>
@@ -175,11 +200,12 @@ const Timecode = ({t, frame}: {t: number; frame: number}) => {
 const Cam = ({shot}: {shot: number}) => <>{pad(shot + (useContext(FilmClock)?.cam ?? 0), 2)}</>;
 const Note = () => { const n = useContext(FilmClock)?.note; return n ? <div style={{fontFamily: MONO, fontWeight: 500, fontSize: 24, lineHeight: '36px', color: '#fff', marginTop: 10, whiteSpace: 'nowrap'}}>{n}</div> : null; };
 
+/** The name in Japanese stands beside the English one, except in the film that has none. */
+const Native = ({children}: {children: ReactNode}) => (useContext(HudLook) ? null : <>{children}</>);
 export const Chrome = ({t, frame, site, shot, name, nameAt, hdg, rows, vis, cross}: {t: number; frame: number; site: Site; shot: number; name: string; nameAt: number; hdg: number; rows: [string, string][]; vis: (at: number) => number; cross: boolean}) => (
 		<>
 			{/* legibility gradients behind the top and bottom bands */}
-			<div style={{position: 'absolute', inset: 0, background: 'linear-gradient(180deg, rgba(0,0,0,0.62) 0, rgba(0,0,0,0) 190px, rgba(0,0,0,0) 760px, rgba(0,0,0,0.72) 1080px)'}} />
-			<div style={{position: 'absolute', left: 0, bottom: 0, width: 1100, height: 330, background: 'radial-gradient(ellipse 100% 100% at 0% 100%, rgba(0,2,5,0.88) 0, rgba(0,2,5,0.7) 50%, rgba(0,2,5,0) 100%)'}} />
+			<Bands />
 			<svg width={WIDTH} height={HEIGHT} style={{position: 'absolute', inset: 0, opacity: vis(0.12)}}>
 				{[[28, 28, 1, 1], [WIDTH - 28, 28, -1, 1], [WIDTH - 28, HEIGHT - 28, -1, -1], [28, HEIGHT - 28, 1, -1]].map(([x, y, a, b], i) => (
 					<path key={i} d={`M${x} ${y + b * 30}V${y}H${x + a * 30}`} fill="none" stroke={DIM} strokeWidth={1.5} />
@@ -190,7 +216,7 @@ export const Chrome = ({t, frame, site, shot, name, nameAt, hdg, rows, vis, cros
 
 			<Abs style={{left: M, top: 46, opacity: vis(0.2)}}>
 				<div style={{display: 'flex', alignItems: 'center', gap: 18}}>
-					<div style={{fontFamily: JP, fontWeight: 500, fontSize: site.title.jpSize, lineHeight: '58px', letterSpacing: '0.06em', whiteSpace: 'nowrap'}}>{site.title.jp}</div>
+					<Native><div style={{fontFamily: JP, fontWeight: 500, fontSize: site.title.jpSize, lineHeight: '58px', letterSpacing: '0.06em', whiteSpace: 'nowrap'}}>{site.title.jp}</div></Native>
 					<div>
 						<div style={{fontFamily: COND, fontWeight: 600, fontSize: site.title.en.length > 12 ? 23 : 28, lineHeight: '30px', letterSpacing: site.title.en.length > 12 ? '0.02em' : '0.05em', whiteSpace: 'nowrap'}}>{typed(site.title.en, t, 0.3, Math.max(30, site.title.en.length * 4))}</div>
 						<div style={{fontFamily: COND, fontWeight: 500, fontSize: 19, lineHeight: '24px', color: DIM, letterSpacing: '0.03em'}}>{typed('Urban surveillance briefing', t, 0.45, 50)}</div>
@@ -199,7 +225,7 @@ export const Chrome = ({t, frame, site, shot, name, nameAt, hdg, rows, vis, cros
 				<Note />
 			</Abs>
 
-			<Abs style={{left: WIDTH / 2 - 260, top: 56, opacity: vis(0.4)}}><HeadingTape hdg={hdg} /></Abs>
+			<Abs style={{left: WIDTH / 2 - 260, top: 56, transformOrigin: 'center top', opacity: vis(0.4)}}><HeadingTape hdg={hdg} /></Abs>
 
 			<Abs style={{right: M, top: 46, textAlign: 'right', opacity: vis(0.3)}}>
 				<div style={{fontFamily: MONO, fontWeight: 500, fontSize: 26, lineHeight: '32px'}}>
@@ -216,9 +242,7 @@ export const Chrome = ({t, frame, site, shot, name, nameAt, hdg, rows, vis, cros
 				))}
 			</Abs>
 
-			<Abs style={{left: M, right: M, bottom: 42, display: 'flex', justifyContent: 'space-between', fontFamily: JP, fontWeight: 500, fontSize: 14, lineHeight: '20px', color: DIM, opacity: vis(0.8)}}>
-				<span>3D都市モデル（Project PLATEAU）（国土交通省）を加工して作成　© OpenStreetMap contributors</span>
-			</Abs>
+			<Sources opacity={vis(0.8)} />
 		</>
 );
 

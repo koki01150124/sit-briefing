@@ -2,7 +2,8 @@ import {useMemo} from 'react';
 import {useCurrentFrame} from 'remotion';
 import * as THREE from 'three';
 import {Abs, Callout, Chrome, DIM, HAIR, HOT, INK, M, type V2, blinkIn, makeProjector, pad, typed} from '../hud/Hud.tsx';
-import {COND, JP, MONO} from '../hud/fonts.ts';
+import {useWords} from '../hud/english.ts';
+import {COND, MONO} from '../hud/fonts.ts';
 import {applyPose} from '../scene/camera.ts';
 import {type Site, latLon} from '../sites/types.ts';
 import {FPS, HEIGHT, WIDTH, easeOut, lerp, ramp} from '../timeline.ts';
@@ -44,7 +45,7 @@ const People = ({t, project}: {t: number; project: (x: number, y: number, z: num
 );
 
 const Found = ({t, project}: {t: number; project: (x: number, y: number, z: number) => V2}) => {
-	const f = frameOf(PEOPLE.length - 1, project);
+	const {say, face} = useWords(), f = frameOf(PEOPLE.length - 1, project);
 	const locked = t >= CUE.locked, stages = [1.5, 1.36, 1.24, 1.13, 1.06], cues = [CUE.cut6, ...CUE.lockTicks, CUE.locked];
 	let s = stages[0];
 	for (let i = 1; i < cues.length; i++) s = lerp(s, stages[i], easeOut(ramp(t, cues[i], cues[i] + 0.13)));
@@ -52,7 +53,7 @@ const Found = ({t, project}: {t: number; project: (x: number, y: number, z: numb
 	const k = easeOut(ramp(t, CUE.locked, CUE.locked + 0.4)), c = locked ? HOT : INK;
 	const [x, z] = W(TARGET.u, TARGET.v), [la, lo] = latLon(35.325, 139.4519, x, z);
 	const match = locked ? TARGET.score : 34 + 58 * ramp(t, CUE.cut6 + 0.1, CUE.locked) + Math.sin(t * 40) * 3;
-	const rows = [['BUILDING', '1号館'], ['FLOOR', '1F'], ['ROOM', 'AI R&D CENTER'], ['MATCH', `${match.toFixed(1)}%`], ['LAT', la], ['LON', lo]];
+	const rows = [['BUILDING', say('1号館')], ['FLOOR', '1F'], ['ROOM', 'AI R&D CENTER'], ['MATCH', `${match.toFixed(1)}%`], ['LAT', la], ['LON', lo]];
 	const px = Math.min(cx + w + 34, WIDTH - M - 330), py = Math.max(150, cy - h);
 	return (
 		<div style={{opacity: blinkIn(t, CUE.cut6 + 0.08)}}>
@@ -63,12 +64,12 @@ const Found = ({t, project}: {t: number; project: (x: number, y: number, z: numb
 				<Abs style={{left: px, top: py, width: 330}}>
 					<div style={{position: 'absolute', left: 0, right: 0, top: 0, bottom: -12, background: 'rgba(2,5,10,0.78)', zIndex: -1, opacity: k}} />
 					<div style={{display: 'inline-block', background: HOT, color: '#0a0704', fontFamily: COND, fontWeight: 600, fontSize: 28, lineHeight: '38px', padding: '0 14px', textShadow: 'none', opacity: blinkIn(t, CUE.locked)}}>TARGET FOUND</div>
-					<div style={{fontFamily: JP, fontWeight: 500, fontSize: 31, lineHeight: '46px', color: INK, marginTop: 8, paddingLeft: 14}}>{typed('Koki Watanabe', t, CUE.locked + 0.08, 45)}</div>
+					<div style={{fontFamily: face, fontWeight: 500, fontSize: 31, lineHeight: '46px', color: INK, marginTop: 8, paddingLeft: 14}}>{typed('Koki Watanabe', t, CUE.locked + 0.08, 45)}</div>
 					<div style={{fontFamily: MONO, fontSize: 16, lineHeight: '25px', marginTop: 4, paddingLeft: 14}}>
 						{rows.map(([a, b], i) => (
 							<div key={a} style={{display: 'flex', whiteSpace: 'nowrap'}}>
 								<span style={{width: 112, color: DIM}}>{typed(a, t, CUE.locked + 0.2 + i * 0.07, 80)}</span>
-								<span style={{color: a === 'MATCH' ? HOT : INK, fontFamily: a === 'BUILDING' ? JP : MONO}}>{typed(b, t, CUE.locked + 0.26 + i * 0.07, 60)}</span>
+								<span style={{color: a === 'MATCH' ? HOT : INK, fontFamily: a === 'BUILDING' ? face : MONO}}>{typed(b, t, CUE.locked + 0.26 + i * 0.07, 60)}</span>
 							</div>
 						))}
 					</div>

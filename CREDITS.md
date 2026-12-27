@@ -3,9 +3,16 @@
 | データ | 提供 | 用途 | 表記 |
 |---|---|---|---|
 | 3D都市モデル(Project PLATEAU)藤沢市 2025年度 | 国土交通省 | 建物 19,970 棟の外形と高さ | 「3D都市モデル(Project PLATEAU)(国土交通省)を加工して作成」 |
-| OpenStreetMap | OpenStreetMap contributors (ODbL) | 道路・線路・施設名、茅ヶ崎市側の建物 13,120 棟 | © OpenStreetMap contributors |
+| OpenStreetMap | OpenStreetMap contributors (ODbL) | 道路・線路・施設名、渋谷の歩道橋・高架・信号・街灯・バス停・街路樹（高さは推定）、茅ヶ崎市側の建物 13,120 棟 | © OpenStreetMap contributors |
 | Gemini TTS(`gemini-3.8-flash-tts`、声 Vindemiatrix) | Google | 湘南工科大学版のナレーション(AI音声) | - |
 | IBM Plex Mono / IBM Plex Sans JP / Barlow Condensed | 各作者 (SIL OFL 1.1) | HUD | - |
+| 3D都市モデル(Project PLATEAU)渋谷区 2023年度 | 国土交通省 | 長い版の渋谷の建物 12,762 棟 | 上の藤沢市と同じ |
+| 地理院タイル(全国最新写真(シームレス)) | 国土地理院 | 長い版の降下と移動の地面(白黒にして加工) | 「地理院タイルを加工して作成」。広域は Landsat8画像(GSI,TSIC,GEO Grid/AIST)、Landsat8画像(courtesy of the U.S. Geological Survey)、海底地形(GEBCO) |
+| 3D都市モデル(Project PLATEAU)渋谷区 2025年度(LOD2、テクスチャ付き) | 国土交通省 | 長い版で一瞬見える渋谷の建物の写真 1,828 棟分 | 上の藤沢市と同じ |
+| 地理院タイル(全国最新写真(シームレス)、カラー) | 国土地理院 | 同じ場面の地面と周辺の屋上 | 「地理院タイルを加工して作成」 |
+| 地理院タイル(標高タイル DEM5A) | 国土地理院 | 長い版の渋谷の等高線(2 m ごと20段)と地形 | 「地理院タイルを加工して作成」 |
+| 国土数値情報(鉄道データ)2024年度 | 国土交通省 | 長い版の鉄道網 188路線・2,496駅 | 「国土数値情報(鉄道データ)」(国土交通省)を加工して作成 |
+| Black Marble 2016 / Blue Marble | NASA (GIBS / Earth Observatory) | 長い版の夜の地球 | NASA |
 
 キャンパス版は大学を中心に取り直したデータで、PLATEAU 21,333 棟 + OSM 5,448 棟。校舎名・敷地・海岸線は OSM、校舎の高さは PLATEAU。
 敷地面積は OSM の敷地境界から計算した値で、大学の公表値ではありません。
@@ -34,6 +41,7 @@
 長い版(`out/shonan-it-mission.mp4`)の演出は、YouTube チャンネル「見るだけAI」(https://www.youtube.com/@mirudake-ai )の作例を参考にしています。主に https://youtu.be/T7DA5wbz08w 、https://youtu.be/znuQaoy1yJg 、https://youtube.com/shorts/lHjtIsZvlfI 。映像・画像・音の素材は使っていません。
 辻堂駅の構内は、ホームの外形、改札の位置、南北自由通路とその幅、南口の階段、エレベーターの位置を OSM(2026年12月27日時点)から、駅舎とホーム屋根の外形、ホーム階段の位置の手がかりを PLATEAU から取っています。床や天井の高さ、内壁、改札機の台数、照明、ベンチ、自動販売機、広告、案内板の文面と配置、人物は推定または演出です。
 経路2・3は、比較の演出のために OSM の道路から計算したもので、Google マップの候補ではありません。道路・鉄道・海岸線の長さと建物数は、この映像用に切り出した範囲の集計です(鉄道は線路ごとの合計)。資料ボードの写真は、すべてこの映像自身の画面です。
+渋谷の場面は、駅から半径1.5 kmの範囲です。渋谷区の外と PLATEAU にない建物 2,735 棟は OSM で補い、階数も高さもないものの高さは仮定です。地形の起伏と線路の高架は省き、地下の線路と道路は除いています。渋谷から辻堂までの線は、OSM の湘南新宿ラインの経路の線路をつないだもの(54.8 km)です。鉄道網は関東と周辺を切り出したもので、路線・駅・延長はその範囲の集計です(新幹線、地下鉄、モノレール、路面電車などを含む)。探索は線路の長さで計算し、乗り換えは400 m 分としています。候補の距離は線路の長さで、営業キロや所要時間ではありません。星、大気の光、組み上がる速さは演出です。
 作り方は同チャンネルの解説動画 https://www.youtube.com/watch?v=IM9h3sDfwfA と解説記事 https://mirudake-ai.com/articles/1hke4q も参考にしています。
-大学に着いたときの壁を登るスキャンは、同サイトの https://mirudake-ai.com/articles/8vvb0u の無料部分にある紹介文と見本画像を参考に、独自に作ったものです。
+渋谷の街の組み上げと、大学に着いたときの壁を登るスキャンは、同サイトの https://mirudake-ai.com/articles/8vvb0u の無料部分にある紹介文と見本画像を参考に、独自に作ったものです。
 台詞回し(語尾の散らし方、英語での演出指示)は同チャンネルの https://youtu.be/XGw_O7dMzs8 を参考にしています。台詞は書き下ろしです。

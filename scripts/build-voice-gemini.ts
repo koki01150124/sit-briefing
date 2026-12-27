@@ -12,7 +12,7 @@ import {createHash} from 'node:crypto';
 import {existsSync, mkdirSync, readFileSync, writeFileSync} from 'node:fs';
 import {NARRATION as CAMPUS} from '../src/narration.ts';
 import {NARRATION as SEARCH} from '../src/search/narration.ts';
-import {MORAE, NARRATION as MISSION, SOLO} from '../src/mission/narration.ts';
+import {LINES as MISSION, MORAE, SOLO} from '../src/mission/narration.ts';
 if (existsSync('.env')) process.loadEnvFile('.env');
 const API = process.env.GEMINI_TTS_URL ?? 'https://generativelanguage.googleapis.com/v1beta/interactions';
 const KEY = process.env.GEMINI_API_KEY, MODEL = 'gemini-3.8-flash-tts', SR = 48000;

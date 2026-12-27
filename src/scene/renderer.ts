@@ -17,14 +17,21 @@ import {patchVision, postFrag, postVert, wayFrag, wayVert} from '../mission/shad
 import {Laptop, plungeFade, plungePose, plungeRush} from '../mission/plunge.ts';
 import {Picks, SELECT, selectPose, selectState} from '../mission/select.ts';
 import {Xray, xrayState} from '../mission/xray.ts';
+import {patchZoom, zoomState} from '../mission/zoom.ts';
 import {CLIMB, surveyPose, surveyState} from '../mission/survey.ts';
 import {M, clock, rate, vision} from '../mission/timeline.ts';
 import {along, mark} from '../search/route.ts';
+import {patchTube} from '../hud/crt.ts';
+import {type Photo, photoAt} from '../approach/photo.ts';
+import {KEY, type Quality, airFrag, aoFrag, aoSoftFrag, grain, stepOf} from '../approach/quality.ts';
+import {Approach, type Network, type Pictures, type Shibuya} from '../approach/scene.ts';
+import {altitude} from '../approach/geo.ts';
+import {approachPose, approachState, homePose} from '../approach/path.ts';
 
 const SHADOW = 4096;
 const LINE: Record<number, number> = {1: 0.62, 2: 0.6, 3: 0.5, 4: 0.62, 5: 0.62};
 
-export type RenderOptions = {ssaa: number; subframes: number; look?: LookId; pose?: number[]; /** the long film: other routes to draw, and its camera modes */ routes?: {p: number[]}[]; mode?: number};
+export type RenderOptions = {/** the town of Shibuya with better light, see approach/quality.ts */ quality?: Quality; ssaa: number; subframes: number; look?: LookId; pose?: number[]; /** false = the scan over the campus without the noise of arriving data */ noise?: boolean; /** the long film: other routes to draw, and its camera modes */ routes?: {p: number[]}[]; mode?: number; /** Shibuya and the pictures of the globe */ sky?: {photo?: Photo; town: Shibuya; net: Network; pics: Pictures}};
 
 export class CityRenderer {
 	private r: THREE.WebGLRenderer;
@@ -51,7 +58,10 @@ export class CityRenderer {
 	private laptop?: Laptop;
 	private picks?: Picks;
 	private xray?: Xray;
+	private approach?: Approach;
 	private look?: Look;
+	/** targets of the better picture; `on` while it is used */
+	private better?: {q: number; on: boolean; ao: THREE.WebGLRenderTarget; soft: THREE.WebGLRenderTarget; emit: THREE.WebGLRenderTarget; glow: THREE.WebGLRenderTarget; sun: THREE.Vector3; white: THREE.DataTexture};
 	private mirror = new THREE.PerspectiveCamera();
 	/** Fronts of the map layers, free of each other while the map is built. */
 	private layer: Record<'roads' | 'rails' | 'coast' | 'edges' | 'base', THREE.IUniform> = {base: {value: 1e6}, roads: {value: 1e6}, rails: {value: 1e6}, coast: {value: 1e6}, edges: {value: 1e6}};
@@ -86,7 +96,7 @@ export class CityRenderer {
 			uTime: {value: 0}, uRise: {value: 1e6}, uMap: {value: 1e6}, uGain: {value: 1}, uClimb: {value: 1}, uFog: {value: 0.001}, uLine: {value: 0.4},
 			uScan: {value: [new THREE.Vector4(), new THREE.Vector4()]}, uCam: {value: new THREE.Vector3()}, uSun: {value: this.sun},
 			uShadow: {value: this.rtShadow.depthTexture}, uShadowMat: {value: new THREE.Matrix4()}, uTexel: {value: 1 / SHADOW},
-			uRes: {value: new THREE.Vector2(w, h)}, uPx: {value: opt.ssaa}, uPeel: {value: 0}, uBold: {value: 0},
+			uRes: {value: new THREE.Vector2(w, h)}, uPx: {value: opt.ssaa}, uPeel: {value: 0}, uBold: {value: 0}, uNoise: {value: new THREE.Vector4(1, 1, 0, 0)},
 		};
 		const mat = (v: string, f: string, o: THREE.ShaderMaterialParameters = {}) => {
 			const m = new THREE.ShaderMaterial({vertexShader: v, fragmentShader: patchFrag(f, look), side: THREE.DoubleSide, ...o});
@@ -170,6 +180,16 @@ export class CityRenderer {
 			this.trains.push({path: p, mesh, s: (t) => s + dir * (-330 + i * 260 + (t - 3) * (i === 2 ? 27 : 20)) + 150});
 		});
 
+		if (opt.sky) {
+			for (const t of Object.values(opt.sky.pics)) { t.anisotropy = 8; t.colorSpace = THREE.NoColorSpace; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; }
+			const q = stepOf(opt.quality);
+			if (q) {
+				const white = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1); white.needsUpdate = true;
+				this.better = {q, on: false, white, sun: this.sun.clone(), ao: new THREE.WebGLRenderTarget(W, H, hf), soft: new THREE.WebGLRenderTarget(W, H, hf), emit: new THREE.WebGLRenderTarget(W, H, {...hf, depthBuffer: true}), glow: new THREE.WebGLRenderTarget(W, H, hf)};
+				Object.assign(this.u, {uQ: {value: q}, uEmit: {value: 0}, tAO: {value: white}});
+			}
+			this.approach = new Approach(opt.sky.town, opt.sky.net, opt.sky.pics, this.u, q > 0, q > 3, opt.sky.photo);
+		}
 		this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2));
 		this.quad.frustumCulled = false;
 		this.quadScene.add(this.quad);
@@ -179,7 +199,13 @@ export class CityRenderer {
 		this.pass.copy = pass(S.copyFrag, {tA: {value: null}, uK: {value: 1}}, one);
 		this.pass.down = pass(S.downFrag, {tA: {value: null}, uT: {value: new THREE.Vector2()}, uFirst: {value: 0}});
 		this.pass.up = pass(S.upFrag, {tA: {value: null}, uT: {value: new THREE.Vector2()}, uK: {value: 1}}, one);
-		this.pass.final = pass(patchFinal(opt.routes ? patchVision(S.finalFrag) : S.finalFrag, look), {uVis: {value: new THREE.Vector3(opt.mode ?? 0, opt.mode ?? 0, 1)}, tA: {value: null}, tB: {value: null}, uSeed: {value: 0}, uGlitch: {value: 0}, uRush: {value: 0}, uFade: {value: 1}});
+		if (this.better) {
+			const deep = {tD: {value: this.rtScene.depthTexture}, uLens: {value: new THREE.Vector4()}, uT: {value: new THREE.Vector2(1 / W, 1 / H)}};
+			this.pass.ao = pass(aoFrag, {...deep, uSeed: {value: 0}}); this.pass.aoSoft = pass(aoSoftFrag, {...deep, tA: {value: this.better.ao.texture}});
+			this.pass.air = pass(airFrag, {...deep, tA: {value: null}, uK: {value: 1}, uAir: {value: 1}, uHaze: {value: 1}, uView: {value: new THREE.Matrix4()}, uSun: {value: KEY}}, one);
+		}
+		const tube = (f: string) => (opt.routes ? patchTube(f) : f), grade = (f: string) => tube(this.better && this.better.q > 2 ? grain(f) : f);
+		this.pass.final = pass(grade(patchFinal(opt.routes ? patchZoom(patchVision(S.finalFrag)) : S.finalFrag, look)), {uStep: {value: new THREE.Vector3(1, 0, 0)}, uVis: {value: new THREE.Vector3(opt.mode ?? 0, opt.mode ?? 0, 1)}, tA: {value: null}, tB: {value: null}, uSeed: {value: 0}, uGlitch: {value: 0}, uRush: {value: 0}, uFade: {value: 1}});
 	}
 
 	private blit(m: THREE.ShaderMaterial, to: THREE.WebGLRenderTarget | null, clear = true) {
@@ -209,6 +235,9 @@ export class CityRenderer {
 		this.traffic(t);
 	}
 
+	/** Holes in the arriving data change every second frame, not within one. */
+	private noise(frame: number, len: number, cell: number) { this.u.uNoise.value.set(len, cell, Math.floor(frame / 2) % 512, this.opt.noise === false ? 0 : 1); }
+
 	private traffic(t: number) {
 		const o = [0, 0, 0, 0];
 		const pos = this.dotGeo.getAttribute('position') as THREE.BufferAttribute;
@@ -233,7 +262,7 @@ export class CityRenderer {
 		}
 	}
 
-	private shadow([x, z, e]: [number, number, number]) {
+	private shadow([x, z, e]: [number, number, number], scene = this.shadowScene) {
 		const c = this.sunCam;
 		c.left = -e; c.right = e; c.top = e; c.bottom = -e; c.near = 10; c.far = 3600;
 		c.position.set(x, 0, z).addScaledVector(this.sun, 1800);
@@ -243,7 +272,7 @@ export class CityRenderer {
 		this.u.uShadow.value = null;
 		this.r.setRenderTarget(this.rtShadow);
 		this.r.clear();
-		this.r.render(this.shadowScene, c);
+		this.r.render(scene, c);
 		this.u.uShadow.value = this.rtShadow.depthTexture;
 	}
 
@@ -282,8 +311,11 @@ export class CityRenderer {
 
 	/** One picture of the long film, T on its own clock. */
 	renderMission(frame: number) {
+		if (this.better) { this.better.on = false; this.sun.copy(this.better.sun); }
 		const T0 = frame / FPS, u = this.u, vis = this.pass.final.uniforms.uVis.value as THREE.Vector3, v = vision(T0);
 		if (this.opt.mode === undefined) vis.set(v.from, v.to, v.k);
+		const z = zoomState(T0, frame); (this.pass.final.uniforms.uStep.value as THREE.Vector3).set(z.line, z.on, z.tick);
+		if (T0 < M.title) { this.renderApproach(frame); return; }
 		if (T0 >= M.station && T0 < M.ride) {
 			const st = this.station!; this.interior!.close();
 			this.expose(frame, M.ride - 1e-3, (T) => { st.open(T, this.cam); this.traffic(T); }, () => this.shadow(rideState(0).shadow), briefGlitch(T0), 1, st.rush(T0));
@@ -302,6 +334,7 @@ export class CityRenderer {
 		}
 		if (T0 >= SELECT && T0 < M.land) {
 			this.interior!.close();
+			const n = selectState(T0).noise; this.noise(frame, n.len, n.cell);
 			this.expose(frame, M.land - 1e-3, (T) => {
 				const s = selectState(T), x = xrayState(T);
 				if (x) this.interior!.through(x); else this.interior!.close();
@@ -311,12 +344,13 @@ export class CityRenderer {
 				u.uFog.value = s.fog; u.uLine.value = s.line; u.uGain.value = s.gain; u.uClimb.value = s.climb; u.uBold.value = s.bold;
 				u.uScan.value[0].copy(s.scan); u.uScan.value[1].set(0, 0, -1, 0);
 				this.traffic(T);
-			}, () => this.shadow(selectState(T0).shadow), 0, 1, selectState(T0).rush);
-			u.uBold.value = 0;
+			}, () => this.shadow(selectState(T0).shadow), z.bend, 1, selectState(T0).rush);
+			u.uBold.value = 0; u.uNoise.value.w = 0;
 			return;
 		}
 		if (T0 >= M.survey && T0 < SELECT) {
 			this.interior!.close();
+			const n = surveyState(T0).noise; this.noise(frame, n.len, n.cell);
 			this.expose(frame, SELECT - 1e-3, (T) => {
 				const s = surveyState(T);
 				applyPose(this.cam, surveyPose(T)); this.cam.near = 0.2; this.cam.updateProjectionMatrix();
@@ -325,7 +359,7 @@ export class CityRenderer {
 				u.uScan.value[0].copy(s.scan); u.uScan.value[1].set(0, 0, -1, 0);
 				this.traffic(T);
 			}, () => this.shadow(surveyState(T0).shadow), 0, 1, surveyState(T0).rush);
-			u.uBold.value = 0;
+			u.uBold.value = 0; u.uNoise.value.w = 0;
 			return;
 		}
 		if (T0 >= M.ride) {
@@ -346,8 +380,51 @@ export class CityRenderer {
 			u.uFog.value = s.fog; u.uLine.value = s.line; u.uGain.value = s.gain; u.uClimb.value = 1;
 			s.scan.forEach((v, i) => u.uScan.value[i].copy(v));
 			this.traffic(T);
-		}, () => this.shadow(briefState(T0).shadow), briefGlitch(T0), ramp(T0, M.leave + 0.2, M.title), briefState(T0).rush);
+		}, () => this.shadow(briefState(T0).shadow), briefGlitch(T0), 1, briefState(T0).rush);
 		this.brief = undefined;
+	}
+
+	/** Space, Shibuya and the flight to Tsujido; at the end the town of the briefing comes through, seen by the same camera. */
+	private renderApproach(frame: number) {
+		const T0 = frame / FPS, u = this.u, ap = this.approach!, s0 = approachState(T0);
+		this.interior!.close(); this.station?.close(); this.laptop?.show(null); this.picks?.show(null); this.xray?.show(null);
+		const better = this.better;
+		if (better) { better.on = T0 < M.rise + 1.7; this.sun.copy(better.on ? KEY : better.sun); u.tAO.value = better.white; u.uEmit.value = 0; if (better.on && better.q > 2) { this.r.setRenderTarget(better.glow); this.r.clear(); } }
+		const draw = (T: number, w: number) => {
+			const k = approachState(T).home;
+			const add = (g: number) => { this.pass.copy.uniforms.tA.value = this.rtScene.texture; this.pass.copy.uniforms.uK.value = g; this.blit(this.pass.copy, this.rtAcc, false); };
+			this.r.setRenderTarget(this.rtScene);
+			if (better?.on) { this.drawBetter(T, w, ap); return; }
+			if (k < 1) { ap.place(T, this.cam); this.r.clear(); this.r.render(ap.sky, this.cam); this.r.render(ap.ground, this.cam); this.r.render(ap.town, this.cam); this.r.render(ap.net, this.cam); add(w * (1 - k)); }
+			if (k > 0) {
+				const p = approachPose(T), b = this.brief = briefState(M.title), h = altitude(p.pos);
+				const hp = homePose(p); applyPose(this.cam, hp); this.cam.up.copy(hp.up); this.cam.lookAt(hp.target); this.cam.far = 60000; this.cam.updateProjectionMatrix(); this.cam.updateMatrixWorld();
+				u.uTime.value = T; u.uCam.value.copy(this.cam.position); u.uRise.value = b.faces; u.uMap.value = b.roads; u.uFog.value = 1 / Math.max(4600, h * 3.2); u.uLine.value = b.line; u.uGain.value = b.gain; u.uClimb.value = 1;
+				u.uScan.value[0].set(0, 0, -1, 0); u.uScan.value[1].set(0, 0, -1, 0);
+				this.traffic(T); this.sync(); this.posts!.v.value = 0;
+				this.r.setRenderTarget(this.rtScene); this.r.clear(); this.r.render(this.flat, this.cam); this.r.render(this.scene, this.cam); add(w * k);
+			}
+		};
+		this.expose(frame, M.title - 1e-3, () => {}, () => (s0.home > 0 ? this.shadow(briefState(M.title).shadow) : T0 > M.city - 0.5 ? (ap.place(T0, this.cam), this.shadow([0, 0, 1150], ap.shade)) : undefined), Math.max(briefGlitch(T0), zoomState(T0, frame).bend, photoAt(T0).glitch), s0.fade, s0.rush, draw);
+		this.brief = undefined;
+	}
+
+	/** The town once for its depth, then the occlusion from it, then the picture; at D once more for what shines. */
+	private drawBetter(T: number, w: number, ap: Approach) {
+		const b = this.better!, u = this.u, r = this.r, c = this.cam, P = this.pass;
+		const town = (to: THREE.WebGLRenderTarget, sky: boolean) => { r.setRenderTarget(to); r.clear(); if (sky) r.render(ap.sky, c); r.render(ap.ground, c); r.render(ap.town, c); };
+		ap.place(T, c); if (b.q > 1) u.uFog.value = 1 / 9000; // the air is laid over the finished picture instead
+		(P.ao.uniforms.uLens.value as THREE.Vector4).set(Math.tan((c.fov * Math.PI) / 360) * c.aspect, Math.tan((c.fov * Math.PI) / 360), c.near, c.far); // shared by the three passes
+		u.tAO.value = b.white; town(this.rtScene, false);
+		P.ao.uniforms.uSeed.value = (T * 977) % 61; this.blit(P.ao, b.ao); this.blit(P.aoSoft, b.soft);
+		u.tAO.value = b.soft.texture; town(this.rtScene, true);
+		const a = P.air.uniforms; a.tA.value = this.rtScene.texture; a.uK.value = w; a.uAir.value = b.q > 1 ? ramp(T, M.city, M.city + 1.2) * (1 - ramp(T, M.rise, M.rise + 0.7)) : 0; a.uHaze.value = b.q > 3 ? 0.22 : 1; a.uView.value.copy(c.matrixWorld);
+		this.blit(P.air, this.rtAcc, false);
+		if (b.q > 2) { u.uEmit.value = 1; town(b.emit, false); u.uEmit.value = 0; a.tA.value = b.emit.texture; a.uHaze.value = 0; a.uK.value = w * 1.15; this.blit(P.air, b.glow, false); }
+		if (ap.net.visible) { // the railways lie over everything, out of the air
+			r.setRenderTarget(this.rtScene); r.clear(); r.render(ap.net, c); const q = P.copy.uniforms; q.tA.value = this.rtScene.texture;
+			q.uK.value = w; this.blit(P.copy, this.rtAcc, false); if (b.q > 2) { q.uK.value = w * 0.4; this.blit(P.copy, b.glow, false); }
+		}
 	}
 
 	/** Every front follows the common one, except while the map is being built. */
@@ -370,7 +447,7 @@ export class CityRenderer {
 		this.r.clearDepth();
 	}
 
-	private expose(frame: number, end: number, place: (t: number) => void, shadow: () => void, glitch: number, fade: number, rush = 0) {
+	private expose(frame: number, end: number, place: (t: number) => void, shadow: () => void, glitch: number, fade: number, rush = 0, draw?: (t: number, weight: number) => void) {
 		const t0 = frame / FPS;
 		const n = Math.round(this.opt.subframes * (rush > 0.5 ? 3 : rush > 0.2 ? 1.75 : 1)); // fast moves need finer steps
 		this.r.setClearColor(0x000000, 1);
@@ -379,6 +456,7 @@ export class CityRenderer {
 		for (let k = 0; k < n; k++) {
 			// ~145 degree shutter, never crossing a cut
 			const t = Math.min(end - 1e-4, t0 + (k / n) * (this.look?.shutter ?? 0.4) / FPS);
+			if (draw) { if (k === 0) shadow(); draw(t, 1 / n); continue; }
 			place(t); this.sync();
 			if (this.look) { this.u.uLine.value *= this.look.lines ?? 1; this.u.uGain.value *= this.look.gain ?? 1; }
 			if (k === 0) shadow();
@@ -393,10 +471,10 @@ export class CityRenderer {
 			this.blit(this.pass.copy, this.rtAcc, false);
 		}
 		// bloom
-		let src = this.rtAcc;
+		const lamps = this.better?.on && this.better.q > 2; let src = lamps ? this.better!.glow : this.rtAcc;
 		this.down.forEach((d, i) => {
 			const u = this.pass.down.uniforms;
-			u.tA.value = src.texture; u.uT.value.set(1 / src.width, 1 / src.height); u.uFirst.value = i === 0 ? 1 : 0;
+			u.tA.value = src.texture; u.uT.value.set(1 / src.width, 1 / src.height); u.uFirst.value = i === 0 && !lamps ? 1 : 0;
 			this.blit(this.pass.down, d); src = d;
 		});
 		for (let i = this.down.length - 1; i >= 0; i--) {

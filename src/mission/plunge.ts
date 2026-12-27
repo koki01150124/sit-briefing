@@ -42,10 +42,10 @@ const draw = () => {
 	const g = c.getContext('2d')!, jp = '"IBM Plex Mono", "IBM Plex Sans JP", monospace', put = (t: string, x: number, y: number, px: number, col: string, al: CanvasTextAlign = 'left') => { g.font = `500 ${px}px ${jp}`; g.fillStyle = col; g.textAlign = al; g.textBaseline = 'middle'; g.fillText(t, x, y); };
 	g.fillStyle = '#0a0d13'; g.fillRect(0, 0, 2048, 1000);
 	g.strokeStyle = '#ff6a2a'; g.lineWidth = 5; g.strokeRect(70, 70, 1908, 230);
-	put('Claude Code', 130, 145, 74, '#ff7a3c'); put('~/sit-briefing', 130, 235, 48, '#8fa0ba');
+	put('CLAUDE CODE', 130, 145, 74, '#ff7a3c'); put('~/SIT-BRIEFING', 130, 235, 48, '#8fa0ba');
 	// the cursor sits in the middle of the screen: that is where the camera goes in
-	put('> 私を探す動画を作って', 970, 500, 74, '#eef4fd', 'right'); g.fillStyle = '#ff6a2a'; g.fillRect(990, 440, 68, 120);
-	['建物 26,781 棟を読み込み　PLATEAU / OpenStreetMap', `${(M.total * 30).toLocaleString('en-US')} コマを描画　three.js`, '対象を発見　1号館 1階'].forEach((t, i) => { put('●', 100, 670 + i * 105, 40, '#ff7a3c'); put(t, 170, 670 + i * 105, 54, '#c4d2e8'); });
+	put('> MAKE A FILM FINDING ME', 970, 500, 62, '#eef4fd', 'right'); g.fillStyle = '#ff6a2a'; g.fillRect(990, 440, 68, 120);
+	['LOADED 26,781 BUILDINGS / PLATEAU, OPENSTREETMAP', `RENDERED ${(M.total * 30).toLocaleString('en-US')} FRAMES / THREE.JS`, 'TARGET FOUND / BUILDING 1, 1F'].forEach((t, i) => { put('●', 100, 670 + i * 105, 40, '#ff7a3c'); put(t, 170, 670 + i * 105, 54, '#c4d2e8'); });
 	const t = new THREE.CanvasTexture(c); t.anisotropy = 8; return t;
 };
 export class Laptop {

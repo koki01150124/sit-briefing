@@ -12,6 +12,6 @@ export const Root = () => (
 		<Composition id="Briefing" {...common} durationInFrames={DURATION * FPS} defaultProps={{ssaa: 2, subframes: 12, hud: true, site: 'tsujido' as const}} />
 		<Composition id="Campus" {...common} durationInFrames={OUTRO.end * FPS} defaultProps={{ssaa: 2, subframes: 12, hud: true, site: 'campus' as const}} />
 		<Composition id="Search" component={Search} width={WIDTH} height={HEIGHT} fps={FPS} durationInFrames={SEARCH.end * FPS} defaultProps={{ssaa: 2, subframes: 12, hud: true}} />
-		<Composition id="Mission" component={Mission} width={WIDTH} height={HEIGHT} fps={FPS} durationInFrames={M.total * FPS} defaultProps={{ssaa: 2, subframes: 12, hud: true}} />
+		<Composition id="Mission" component={Mission} width={WIDTH} height={HEIGHT} fps={FPS} durationInFrames={M.total * FPS} defaultProps={{quality: 'E' as const, ssaa: 2, subframes: 12, hud: true}} />
 	</>
 );

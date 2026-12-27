@@ -13,7 +13,7 @@ import path from 'node:path';
 const [gmlDir, osmFile, osmBuildingsFile, outFile = 'public/data/city.json', lat0, lon0, campusFile] = process.argv.slice(2);
 const LAT0 = Number(lat0 ?? 35.3368525);
 const LON0 = Number(lon0 ?? 139.447065);
-const RADIUS = 1900;
+const RADIUS = Number(process.env.RADIUS ?? 1900), MAX_H = Number(process.env.MAX_H ?? 200);
 const MY = 110940;
 const MX = 111320 * Math.cos((LAT0 * Math.PI) / 180);
 const project = (lat: number, lon: number): [number, number] => [
@@ -90,7 +90,7 @@ const readGml = async (file: string): Promise<Building[]> => {
 			const solid = zmax - zmin;
 			const h = mh > 0 ? mh : Number.isFinite(solid) ? solid : 0;
 			const p = ringOf(pts);
-			if (p && h > 1.5 && h < 200) res.push({p, h: r1(h), s: 0});
+			if (p && h > 1.5 && h < MAX_H) res.push({p, h: r1(h), s: 0});
 		}
 	}
 	return res;
