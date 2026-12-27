@@ -8,7 +8,7 @@ import {M} from './timeline.ts';
 
 const DIVE = M.ride - M.dive;
 const air = (t: number): Pose => {
-	if (t < M.map) return orbit(V(-150, 0, -640), lerp(26, 20, t / M.map), 40, lerp(2050, 1900, t / M.map), 38);
+	if (t < M.map) { const k = (t - M.title) / (M.map - M.title); return orbit(V(-150, 0, -640), lerp(23, 20, k), 40, lerp(1975, 1900, k), 38); }
 	if (t >= M.end) { const k = easeOut(ramp(t, M.end, M.card), 2); return orbit(V(lerp(0, -140, k), 0, lerp(-100, -620, k)), lerp(30, 14, k), lerp(34, 46, k), lerp(900, 2350, k), 38); }
 	const k = smooth(ramp(t, M.map, M.routes)), r = smooth(ramp(t, M.routes - 0.5, M.routes + 2)), s = (t - M.map) / (M.dive - M.map);
 	// back over the bay while the coastline is drawn
@@ -45,7 +45,7 @@ export const briefState = (t: number) => {
 	};
 };
 /** Cuts of the parts that are not the ride. */
-const CUTS = [M.map, M.board, M.end, M.card];
+const CUTS = [M.title, M.map, M.board, M.end, M.card];
 export const briefGlitch = (t: number) => {
 	let g = 0;
 	for (const c of CUTS) { const d = t - c; if (d >= -0.07 && d < 0) g = Math.max(g, 0.55 + d * 5); if (d >= 0 && d < 0.16) g = Math.max(g, 0.8 * (1 - d / 0.16) ** 2); }

@@ -1,17 +1,20 @@
 /**
- * Timeline of the long film (66 s): briefing from the air, dive, the ride of the search film with its clock
+ * Timeline of the long film (70 s): comm call, briefing from the air, dive, the ride of the search film with its clock
  * stretched, a dossier of the find, the logo card. `clock` maps film time to the time of the 21 s search film,
  * so the ride, its HUD and the room are reused as they are.
  */
 import {CUE as RIDE} from '../search/timeline.ts';
 import {monotone} from '../search/route.ts';
 
+/** The comm call comes first; everything after it keeps its distance from the title. */
 export const M = {
-	/** one line over the bare map, the title over it, then the map is built layer by layer */
-	title: 2, map: 4, roads: 4.25, rails: 5, build: 5.75, coast: 7.5, routes: 11, choose: 13, dive: 14.75,
-	ride: 16.5, launch: 18.5, thermal: 20, night: 21.5, normal: 23,
-	checks: [25.5, 28, 30, 32, 34.5], lift: 38, room: 41.5, person: 45.5, locked: 47.5, pulse: 49.25,
-	board: 51, end: 59.5, card: 62, total: 66,
+	/** the face arrives with the scan, two lines, then it goes out as loose dots */
+	face: 0.35, leave: 5.15,
+	/** the title over the bare map, then the map is built layer by layer */
+	title: 6, map: 8, roads: 8.25, rails: 9, build: 9.75, coast: 11.5, routes: 15, choose: 17, dive: 18.75,
+	ride: 20.5, launch: 22.5, thermal: 24, night: 25.5, normal: 27,
+	checks: [29.5, 32, 34, 36, 38.5], lift: 42, room: 45.5, person: 49.5, locked: 51.5, pulse: 53.25,
+	board: 55, end: 63.5, card: 66, total: 70,
 };
 /** [film time, search film time]: fast between the buildings, slow in front of them. */
 const KEYS: [number, number][] = [

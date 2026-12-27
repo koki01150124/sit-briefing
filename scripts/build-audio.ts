@@ -3,7 +3,7 @@
  *   node scripts/build-audio.ts          -> public/audio/mix.wav         (12 s, station version)
  *   node scripts/build-audio.ts campus   -> public/audio/mix-campus.wav  (15 s, with voice-over and logo card)
  *   node scripts/build-audio.ts search   -> public/audio/mix-search.wav  (21 s, station -> campus -> Building 1)
- *   node scripts/build-audio.ts mission  -> public/audio/mix-mission.wav (66 s, the long film: the search sounds on a stretched clock and more)
+ *   node scripts/build-audio.ts mission  -> public/audio/mix-mission.wav (70 s, the long film: the search sounds on a stretched clock and more)
  */
 import {readFileSync, writeFileSync} from 'node:fs';
 import * as campusVoice from '../src/narration.ts';
@@ -13,6 +13,7 @@ import {seenAt} from '../src/search/director.ts';
 import {CORNERS, VERDICT, speedAt} from '../src/search/ride.ts';
 import * as missionCues from '../src/mission/cues.ts';
 import * as missionVoice from '../src/mission/narration.ts';
+import {FAULTS} from '../src/mission/call.ts';
 import {TILES} from '../src/mission/tiles.ts';
 import {M, SWITCH, clock, rate} from '../src/mission/timeline.ts';
 import * as baseTime from '../src/timeline.ts';
@@ -153,7 +154,7 @@ CUE.lockTicks.forEach((t, i) => { blip(t, 1175 + i * 220, 0.17, 0.07, (i - 1) * 
 [0, 0.085, 0.17].forEach((d) => blip(CUE.locked + d, 1975, 0.2, 0.065, 0, 0.35));
 { const o = phasor(); voice(dry, CUE.locked, 0.5, (t) => o(98) * Math.exp(-t * 7), 0.3, 0, 0.3); }
 // readout chatter whenever callouts type on
-for (const [a, n] of (MISSION ? [[0.55, 12], [M.roads, 14], [M.rails + 0.5, 10], [M.build, 20], [M.coast, 14], [M.routes + 0.2, 16], [M.choose, 10], [M.ride + 0.6, 9], ...CHECKS.map((c) => [c, 9]), [on(11.4), 8], [M.locked + 0.1, 24], [M.board + 0.4, 20], [M.board + 2.2, 20]] : SEARCH ? [[0.55, 9], [2.75, 9], ...CHECKS.map((c) => [c, 7]), [11.4, 8], [15.3, 18]] : [[0.5, 9], [3.2, 10], [6.3, 9], [9.55, 16]]))
+for (const [a, n] of (MISSION ? [[0.3, 18], [M.title + 0.3, 12], [M.roads, 14], [M.rails + 0.5, 10], [M.build, 20], [M.coast, 14], [M.routes + 0.2, 16], [M.choose, 10], [M.ride + 0.6, 9], ...CHECKS.map((c) => [c, 9]), [on(11.4), 8], [M.locked + 0.1, 24], [M.board + 0.4, 20], [M.board + 2.2, 20]] : SEARCH ? [[0.55, 9], [2.75, 9], ...CHECKS.map((c) => [c, 7]), [11.4, 8], [15.3, 18]] : [[0.5, 9], [3.2, 10], [6.3, 9], [9.55, 16]]))
 	for (let i = 0; i < n; i++) blip(a + i * 0.045, 2300 + Math.floor(rnd() * 4) * 310, 0.022, 0.018, 0.5, 0.1);
 glitch(CUE.blackout + 0.03);
 { const o = phasor(); voice(dry, CUE.blackout, 0.4, (t) => Math.tanh(o(30 + 90 * Math.exp(-t * 30)) * 2) * Math.exp(-t * 9), 0.55, 0, 0.35); }
@@ -213,8 +214,16 @@ if (SEARCH) {
 	}
 }
 if (MISSION) {
+	// comm call: the line opens, static, the dots settle; faults tear it; it closes as the dots leave
+	[[0.08, 740], [0.2, 988], [0.32, 1480]].forEach(([at, hz], i) => blip(at, hz, 0.12, 0.13, i * 0.3 - 0.3, 0.5));
+	{ const f = svf('bp', 0.8), g = svf('bp', 2.5); voice(dry, 0.3, M.title - 0.35, (t) => (f(noise(), 2400) * 0.5 + g(noise(), 900 + 300 * Math.sin(t * 5)) * 0.4) * (0.35 + 0.65 * Math.exp(-t * 2.2)) * (rnd() > 0.9993 ? 4 : 1), 0.06, 0, 0.1); }
+	{ const f = svf('bp', 2), L = 0.95; voice(dry, M.face, L, (t) => f(noise(), 3600 - 2700 * (t / L)) * Math.sin(Math.PI * Math.min(1, t / L)), 0.3, 0.3, 0.4); }
+	for (let i = 0; i < 46; i++) tick(M.face + 0.95 * (i / 46) ** 0.9, 0.05 + 0.06 * rnd(), rnd() * 1.2 - 0.3);
+	FAULTS.forEach((f) => { let h = 0; const o = phasor(); voice(dry, f.at, 0.24, (t, k) => { if (k % 60 === 0) h = noise(); return (h * 0.7 + Math.sign(o(110)) * 0.25) * (Math.floor(t * 45) % 2 ? 1 : 0.25) * Math.exp(-t * 7); }, 0.24 * f.k, 0.25, 0.25); });
+	{ const f = svf('bp', 1.6), L = M.title - M.leave; voice(dry, M.leave, L, (t) => { const k = t / L; return f(noise(), 900 + 4200 * k * k) * k ** 0.7 * (1 - k ** 8); }, 0.34, (t) => 0.4 - t * 0.6, 0.5); for (let i = 0; i < 40; i++) tick(M.leave + L * rnd(), 0.04 + 0.05 * rnd(), rnd() * 1.6 - 0.8); }
+	NARRATION.slice(2).filter((l) => l.at < M.board || l.at > M.end).forEach((l) => { blip(l.at - 0.2, 1480, 0.03, 0.045, -0.5, 0.2); blip(l.at - 0.15, 1976, 0.03, 0.04, -0.5, 0.2); });
 	// title: one hit, then the briefing walks in half time
-	impact(M.title, 0.7); riser(M.map, 1.2, 0.6); impact(M.map, 0.5); glitch(M.map);
+	riser(M.title, 0.8, 0.5); impact(M.title, 0.7); glitch(M.title); riser(M.map, 1.2, 0.6); impact(M.map, 0.5); glitch(M.map);
 	for (let b = M.map; b < M.dive - 0.3; b += 1) {
 		const o = phasor(), a = saw(), f = svf('lp', 4), hz = [73.42, 87.31, 65.41, 73.42][Math.round(b - M.map) % 4];
 		voice(dry, b, 0.4, (t) => Math.tanh(o(44 + 55 * Math.exp(-t * 34)) * 1.4) * Math.exp(-t * 9), 0.2, 0, 0.1);
@@ -277,7 +286,7 @@ const reverb = (x: Float32Array, tune: number) => {
 };
 const out = [0, 1].map((c) => {
 	const w = reverb(wet[c], c * 23), o = new Float32Array(N);
-	const hits = [CUE.cut2, CUE.cut3, CUE.cut4, ...(SEARCH ? [searchTime.CUE.cut5, searchTime.CUE.cut6, ...CHECKS] : []), ...(MISSION ? [M.map, M.choose, M.ride, M.board, M.end] : []), CUE.pulse];
+	const hits = [CUE.cut2, CUE.cut3, CUE.cut4, ...(SEARCH ? [searchTime.CUE.cut5, searchTime.CUE.cut6, ...CHECKS] : []), ...(MISSION ? [M.title, M.map, M.choose, M.ride, M.board, M.end] : []), CUE.pulse];
 	for (let i = 0; i < N; i++) {
 		const t = i / SR; let duck = 0.8, gap = 1;
 		for (const h of hits) if (t > h - 0.07 && t < h) gap = Math.min(gap, 0.12 + 0.88 * Math.max(0, 1 - (t - h + 0.07) / 0.025));

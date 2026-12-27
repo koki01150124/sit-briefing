@@ -282,7 +282,7 @@ export class CityRenderer {
 			u.uFog.value = s.fog; u.uLine.value = s.line; u.uGain.value = s.gain; u.uClimb.value = 1;
 			s.scan.forEach((v, i) => u.uScan.value[i].copy(v));
 			this.traffic(T);
-		}, () => this.shadow(briefState(T0).shadow), briefGlitch(T0), ramp(T0, 0, 0.3), briefState(T0).rush);
+		}, () => this.shadow(briefState(T0).shadow), briefGlitch(T0), ramp(T0, M.leave + 0.2, M.title), briefState(T0).rush);
 		this.brief = undefined;
 	}
 

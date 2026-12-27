@@ -15,6 +15,7 @@ import {campus} from '../sites/campus.ts';
 import type {Site} from '../sites/types.ts';
 import {FPS, HEIGHT, WIDTH} from '../timeline.ts';
 import {Board} from './Board.tsx';
+import {Call} from './Call.tsx';
 import {MissionHud, type Routes} from './MissionHud.tsx';
 import timing from './narration-timing.json';
 import {NARRATION} from './narration.ts';
@@ -39,7 +40,7 @@ export const Mission = ({ssaa, subframes, hud, mode}: {ssaa: number; subframes: 
 	const card = 12 + ((T - M.card) / (M.total - M.card)) * 3; // the logo card on the campus film's clock, with its own fade to black
 	useLayoutEffect(() => {
 		if (!engine) return;
-		if (T < M.card) engine.renderMission(frame); else engine.render(card * FPS);
+		if (T < M.leave) { /* behind the comm call */ } else if (T < M.card) engine.renderMission(frame); else engine.render(card * FPS);
 		continueRender(handle);
 	}, [engine, frame, handle, T, card]);
 
@@ -48,7 +49,7 @@ export const Mission = ({ssaa, subframes, hud, mode}: {ssaa: number; subframes: 
 	return (
 		<AbsoluteFill style={{background: '#000'}}>
 			<div style={{position: 'absolute', inset: 0}}>
-				<canvas ref={canvas} width={WIDTH} height={HEIGHT} style={{width: WIDTH, height: HEIGHT, filter: board && hud ? 'brightness(0.22) blur(3px)' : undefined}} />
+				<canvas ref={canvas} width={WIDTH} height={HEIGHT} style={{width: WIDTH, height: HEIGHT, visibility: T < M.leave ? 'hidden' : undefined, filter: board && hud ? 'brightness(0.22) blur(3px)' : undefined}} />
 				{hud && data ? (
 					<FilmClock.Provider value={film}>
 						{riding ? <Freeze frame={t * FPS}>{t < INSIDE ? <RideHud data={data.d} site={site} /> : <SearchHud site={site} />}</Freeze> : board ? (
@@ -56,10 +57,11 @@ export const Mission = ({ssaa, subframes, hud, mode}: {ssaa: number; subframes: 
 								<div style={{position: 'absolute', inset: 0, color: INK, fontVariantNumeric: 'tabular-nums'}}><Chrome t={T} frame={frame} site={site} shot={10} name="DOSSIER" nameAt={M.board} hdg={-28} rows={[]} vis={() => 1} cross={false} /></div>
 								<Board />
 							</>
-						) : T < M.card ? <MissionHud data={data.d} site={site} routes={data.routes} /> : null}
+						) : T >= M.title && T < M.card ? <MissionHud data={data.d} site={site} routes={data.routes} /> : null}
 					</FilmClock.Provider>
 				) : null}
-				{hud && data ? <Subtitles lines={NARRATION} len={timing} end={M.card - 0.1} speaker="Claude" /> : null}
+				{hud && data && mode === undefined ? <Call /> : null}
+				{hud && data ? <Subtitles lines={NARRATION} len={timing} end={M.card - 0.1} speaker="Claude" top={(at) => (at < M.title ? 948 : 812)} /> : null}
 				{data && T >= M.card ? <Freeze frame={card * FPS}><EndCard credits={[...campus.outro!, '1号館の外形は実データ、室内と照合の数値は演出用のイメージです', '専攻と建物の対応は2026年8月のオープンキャンパス資料による']} /></Freeze> : null}
 			</div>
 			{hud ? <Audio src={staticFile(site.audio)} /> : null}

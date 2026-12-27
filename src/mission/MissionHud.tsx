@@ -80,7 +80,7 @@ export const MissionHud = ({data, site, routes}: {data: CityData; site: Site; ro
 	const project = makeProjector(cam), dir = pose.target.clone().sub(pose.pos).normalize(), [la, lo] = latLon(site.lat, site.lon, pose.pos.x, pose.pos.z);
 	const g = briefGlitch(t), vis = (at: number) => blinkIn(t, at) * (g > 0.5 && frame % 2 ? 0.55 : 1), end = t >= M.end;
 	const rows: [string, string][] = [['LAT', la], ['LON', lo], ['ALT', `${pose.pos.y.toFixed(1)} m`], ['PITCH', `${((Math.asin(dir.y) * 180) / Math.PI).toFixed(1)}°`]];
-	const name = end ? 'BRIEFING END' : t < M.map ? 'BRIEFING' : t < M.routes ? 'DATA LAYERS' : t < M.dive ? 'ROUTE SELECT' : 'DESCENT', at = end ? M.end : t < M.map ? 0.2 : t < M.routes ? M.map : t < M.dive ? M.routes : M.dive;
+	const name = end ? 'BRIEFING END' : t < M.map ? 'BRIEFING' : t < M.routes ? 'DATA LAYERS' : t < M.dive ? 'ROUTE SELECT' : 'DESCENT', at = end ? M.end : t < M.map ? M.title : t < M.routes ? M.map : t < M.dive ? M.routes : M.dive;
 	const [mx, mz] = along(mark('gate') * 0.55), top = t < M.dive;
 	return (
 		<div style={{position: 'absolute', inset: 0, transform: `translateX(${g > 0.05 ? Math.sin(frame * 91.7) * g * 14 : 0}px)`, color: INK, fontVariantNumeric: 'tabular-nums', textShadow: '0 0 6px rgba(0,0,0,0.9), 0 0 2px rgba(0,0,0,0.9)'}}>

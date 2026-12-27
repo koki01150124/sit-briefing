@@ -35,3 +35,6 @@
 経路2・3は、比較の演出のために OSM の道路から計算したもので、Google マップの候補ではありません。道路・鉄道・海岸線の長さと建物数は、この映像用に切り出した範囲の集計です(鉄道は線路ごとの合計)。資料ボードの写真は、すべてこの映像自身の画面です。
 台詞回し(語尾の散らし方、英語での演出指示)は同チャンネルの https://youtu.be/XGw_O7dMzs8 を参考にしています。台詞は書き下ろしです。
 台詞「621、仕事だ。」は、ゲーム「ARMORED CORE VI FIRES OF RUBICON」(フロム・ソフトウェア)のブリーフィングへのオマージュです。ゲームの音声・映像は使っていません。
+
+通信画面の顔は、実在の人物の顔ではありません。ICT-FaceKit(USC Institute for Creative Technologies、MIT ライセンス、https://github.com/ICT-VGL/ICT-FaceKit )の頭部モデルの個人差成分を混ぜて作った架空の顔です。ライセンス文は `public/face/LICENSE-ICT-FaceKit.txt`。
+顔を点の格子で描き、帯状に乱し、走査で出す演出は、同チャンネルの https://youtu.be/I-YuubgELUk を参考に書き起こしたものです。
