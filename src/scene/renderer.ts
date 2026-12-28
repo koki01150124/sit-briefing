@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import {CUE, FPS, OUTRO, SHOTS, lerp, mapFront, ramp, riseFront, scanRadius, shotAt} from '../timeline.ts';
+import {smooth, CUE, FPS, OUTRO, SHOTS, lerp, mapFront, ramp, riseFront, scanRadius, shotAt} from '../timeline.ts';
 import {applyPose, poseAt} from './camera.ts';
 import type {Site} from '../sites/types.ts';
 import {type CityData, Path, area, buildCity, seaOf, buildTraffic, ribbons} from './city.ts';
@@ -20,15 +20,18 @@ import {Picks, SELECT, selectPose, selectState} from '../mission/select.ts';
 import {Xray, xrayState} from '../mission/xray.ts';
 import {patchZoom, nextCut, zoomState} from '../mission/zoom.ts';
 import {CLIMB, surveyPose, surveyState} from '../mission/survey.ts';
+import {tempo} from '../mission/tempo.ts';
 import {M, clock, rate, vision} from '../mission/timeline.ts';
 import {along, mark} from '../search/route.ts';
 import {patchTube} from '../hud/crt.ts';
 import {type Photo, photoAt} from '../approach/photo.ts';
 import {KEY, type Quality, airFrag, aoFrag, aoSoftFrag, grain, stepOf} from '../approach/quality.ts';
 import {Approach, type Network, type Pictures, type Shibuya} from '../approach/scene.ts';
-import {DIVE, DROP_FROM, PART_FROM, abovePose, entering, oneTake, SLOT, campus, hunt, hunting, leadLight, stage, stagePose, storeys, through, trail} from '../mission/campus.ts';
+import {DIVE, DROP_FROM, GAP, PART_FROM, abovePose, entering, oneTake, SLOT, campus, hunt, hunting, leadLight, stage, stagePose, storeys, through, trail} from '../mission/campus.ts';
 import {afterGlow, afterVeil, lengthOf, walk, walkPose, walkState, walking} from '../mission/walk.ts';
 import {Walker, veiled} from '../mission/walker.ts';
+import {Road} from '../mission/road.ts';
+import {GROUND, PARTS, PEOPLE, buildLab, real} from '../mission/lab.ts';
 import {altitude} from '../approach/geo.ts';
 import {Run, type Stops} from '../approach/run.ts';
 import {ODAKYU, TOKAIDO, glslOf} from '../approach/linecolours.ts';
@@ -63,7 +66,7 @@ export class CityRenderer {
 	private station?: Station;
 	private laptop?: Laptop;
 	private run?: Run;
-	private walker?: Walker;
+	private walker?: Walker; private road?: Road;
 	private guide?: THREE.Object3D;
 	private picks?: Picks;
 	private xray?: Xray;
@@ -115,26 +118,27 @@ export class CityRenderer {
 		};
 		/** Same material with its own front. */
 		const own = (m: THREE.ShaderMaterial, k: Record<string, THREE.IUniform>) => { m.uniforms = {...this.u, ...k}; return m; };
-		const L = this.layer;
+		const L = this.layer, thin = (f: string) => (opt.sky ? S.thin(f) : f);
 		const add = (scene: THREE.Scene, o: THREE.Object3D, order: number) => {
 			o.frustumCulled = false; o.renderOrder = order; scene.add(o);
 		};
 		const cut = this.inside?.index;
 		const covers = new Set(opt.routes ? stationData.cover.map((c) => c.i) : []); // blocks standing where the long film walks through the station
 		const city = buildCity(data, (i) => i !== cut && !covers.has(i));
-		if (cut !== undefined) this.interior = new Interior(buildCity(data, (i) => i === cut), this.u, mat, (o, n) => add(this.scene, o, n), (o) => add(this.shadowScene, o, 0), !opt.sky);
+		if (cut !== undefined) this.interior = new Interior(buildCity(data, (i) => i === cut), this.u, mat, (o, n) => add(this.scene, o, n), (o) => add(this.shadowScene, o, 0), !opt.sky, opt.sky && real() ? {room: buildLab(), people: PEOPLE, outline: GROUND, parts: PARTS} : undefined);
 		const open = cut === undefined ? (f: string) => f : peel;
 		add(this.scene, new THREE.Mesh(city.geo, mat(S.cityVert, open(S.cityFrag))), 0);
 		add(this.shadowScene, new THREE.Mesh(city.geo, mat(S.cityVert, S.depthFrag)), 0);
 
 		if (covers.size) {
-			const b = buildCity(data, (i) => covers.has(i)), solid = [new THREE.Mesh(b.geo, mat(S.cityVert, S.cityFrag)), new THREE.Mesh(b.lines, own(mat(S.lineVert, S.lineFrag, {transparent: true, depthWrite: false}), {uMap: L.base, uRise: L.edges}))];
+			const b = buildCity(data, (i) => covers.has(i)), solid = [new THREE.Mesh(b.geo, mat(S.cityVert, S.cityFrag)), new THREE.Mesh(b.lines, own(mat(thin(S.lineVert), thin(S.lineFrag), {transparent: true, depthWrite: false}), {uMap: L.base, uRise: L.edges}))];
 			add(this.scene, solid[0], 0); add(this.scene, solid[1], 3); add(this.shadowScene, new THREE.Mesh(b.geo, mat(S.cityVert, S.depthFrag)), 0);
 			this.station = new Station(solid, this.u, mat, (o, n) => add(this.scene, o, n));
 			this.laptop = new Laptop(this.u, mat, (o, n) => add(this.scene, o, n), framesOf(lengthOf(walk, campus))); this.interior?.furnish(this.laptop.o);
 			this.picks = new Picks(data, this.u, mat, (o, n) => add(this.scene, o, n));
 			this.xray = new Xray(data, this.u, mat, (o, n) => add(this.scene, o, n));
 			if (opt.sky && walk) this.walker = new Walker(data, this.u, mat, (o, n) => add(this.scene, o, n), (o, n) => add(this.flat, o, n));
+			if (opt.sky && walk === 'AE') this.road = new Road(data, this.u, mat, (o, n) => add(this.scene, o, n));
 		}
 
 		const ground = new THREE.PlaneGeometry(12000, 12000);
@@ -158,7 +162,7 @@ export class CityRenderer {
 		if (cut !== undefined) add(this.flat, this.guide = new THREE.Mesh(ribbons([{p: (opt.routes ? DIRECT_XZ : LINE_XZ).flat(), w: 3, c: 0}], 0), mat(S.flatVert, routeFrag, {...noDepth, transparent: true, blending: THREE.AdditiveBlending})), 6);
 
 		const glow = {transparent: true, depthWrite: false, blending: THREE.AdditiveBlending};
-		add(this.scene, new THREE.Mesh(city.lines, own(mat(S.lineVert, open(S.lineFrag), {transparent: true, depthWrite: false}), {uMap: L.base, uRise: L.edges})), 3);
+		add(this.scene, new THREE.Mesh(city.lines, own(mat(thin(S.lineVert), thin(open(S.lineFrag)), {transparent: true, depthWrite: false}), {uMap: L.base, uRise: L.edges})), 3);
 
 		this.dots = buildTraffic(data);
 		this.dotGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(this.dots.length * 3), 3));
@@ -325,7 +329,8 @@ export class CityRenderer {
 	/** One picture of the long film, T on its own clock. */
 	renderMission(frame: number) {
 		if (this.better) { this.better.on = false; this.sun.copy(this.better.sun); }
-		this.walker?.hide(); if (this.guide) this.guide.visible = !walk || campus !== 'R' && frame / FPS >= (campus && campus !== 'B' && campus !== 'E' ? M.room : M.land);
+		this.walker?.hide(); this.road?.hide(); if (campus === 'R' && frame / FPS >= M.survey && frame / FPS < DIVE) this.road?.keep(); if (this.guide) this.guide.visible = !walk || campus !== 'R' && frame / FPS >= (campus && campus !== 'B' && campus !== 'E' ? M.room : M.land);
+		this.open = 1.25 * tempo(frame / FPS);
 		const T0 = frame / FPS, u = this.u, vis = this.pass.final.uniforms.uVis.value as THREE.Vector3, v = vision(T0);
 		if (this.opt.mode === undefined) vis.set(walking(T0) ? 0 : v.from, walking(T0) ? 0 : v.to, v.k);
 		const z = zoomState(T0, frame); (this.pass.final.uniforms.uStep.value as THREE.Vector3).set(z.line, z.on, z.tick);
@@ -338,16 +343,18 @@ export class CityRenderer {
 		this.station?.close(); this.laptop?.show(); this.picks?.show(null); this.xray?.show(null);
 		if (oneTake(T0)) { // from the air through the storeys to his back and into the screen
 			const int = this.interior!, room = clock(M.board) - 1e-3;
+			const last = T0 < SLOT.R + 0.7; if (last) { const n = surveyState(T0 - GAP).noise; this.noise(frame, n.len, n.cell); } // the wave from the gate is still on its way out
 			this.expose(frame, M.card - 1e-3, (now) => {
 				const T = T0 + (now - T0) * plungeShutter(T0), w = through(T), e = entering(T), k = e.look, far = range(T);
 				if (T < DIVE) int.beneath(w.reach, w.seen); else { int.open(room, this.cam); int.enter(e.gone, e.over); }
 				this.laptop!.show(answers(T)); applyPose(this.cam, T < DIVE ? abovePose(T) : plungePose(T));
 				this.cam.near = Math.min(0.2, Math.max(0.002, far * 0.03)); this.cam.far = lerp(4000, 600, k); this.cam.updateProjectionMatrix();
 				u.uRise.value = u.uMap.value = 1e6; u.uTime.value = T; u.uCam.value.copy(this.cam.position); u.uClimb.value = 1; u.uTop.value = 16.8; u.uBold.value = T < DIVE ? 1 : 0; u.uScan.value[0].copy(w.scan); u.uScan.value[1].set(0, 0, -1, 0);
-				u.uPeel.value = k; u.uFog.value = Math.exp(lerp(Math.log(1 / 900), Math.log(1 / 34), k)); u.uLine.value = lerp(0.42, 0.5, k); u.uGain.value = lerp(0.85, 1.35, k);
-				this.traffic(T);
+				const c = smooth(ramp(T, SLOT.R, SLOT.R + 1.6)); if (last) { u.uScan.value[0].copy(surveyState(T - GAP).scan); u.uClimb.value = CLIMB; }
+				u.uPeel.value = k; u.uFog.value = Math.exp(lerp(Math.log(lerp(1 / 1500, 1 / 900, c)), Math.log(1 / 34), k)); u.uLine.value = lerp(0.42, 0.5, k); u.uGain.value = lerp(lerp(1, 0.85, c), 1.35, k);
+				this.traffic(T - GAP);
 			}, () => this.shadow([0, 10, 330]), briefGlitch(T0), plungeFade(T0), plungeRush(T0));
-			u.uTop.value = 0; u.uBold.value = 0;
+			u.uTop.value = 0; u.uBold.value = 0; u.uNoise.value.w = 0;
 			return;
 		}
 		if (T0 >= M.end) {
@@ -361,11 +368,11 @@ export class CityRenderer {
 			return;
 		}
 		if (walking(T0)) {
-			this.interior!.close(); const w = walkState(T0);
+			this.interior!.close(); const w = walkState(T0); if (this.road) this.open *= 0.12; // sharp pictures, as in the model film
 			this.expose(frame, Math.min(M.survey - 1e-3, walk === 'B' ? nextCut(T0) : Infinity), (T) => {
 				const s = walkState(T); applyPose(this.cam, walkPose(T)); this.cam.near = 0.2; this.cam.updateProjectionMatrix();
 				u.uTime.value = T; u.uCam.value.copy(this.cam.position); u.uRise.value = u.uMap.value = 1e6; u.uFog.value = s.fog; u.uLine.value = s.line; u.uGain.value = s.gain; u.uClimb.value = 1;
-				u.uScan.value[0].copy(s.scan); u.uScan.value[1].set(0, 0, -1, 0); this.traffic(T); this.walker!.show(T);
+				u.uScan.value[0].copy(s.scan); u.uScan.value[1].set(0, 0, -1, 0); this.traffic(T); this.walker!.show(T); this.road?.show(T, T0);
 			}, () => this.shadow(w.shadow), Math.max(briefGlitch(T0), z.bend), 1, w.rush);
 			return;
 		}
@@ -416,7 +423,7 @@ export class CityRenderer {
 				applyPose(this.cam, surveyPose(T)); this.cam.near = 0.2; this.cam.updateProjectionMatrix();
 				u.uTime.value = clock(T) + M.ride; u.uCam.value.copy(this.cam.position); u.uRise.value = u.uMap.value = 1e6;
 				u.uFog.value = s.fog; u.uLine.value = s.line; u.uGain.value = s.gain; u.uClimb.value = CLIMB; u.uBold.value = s.bold;
-				u.uScan.value[0].copy(s.scan); u.uScan.value[1].set(0, 0, -1, 0); if (this.walker) { u.uVeil.value.copy(afterVeil(T)); const g = afterGlow(T); if (g) { u.uScan.value[0].copy(g); u.uClimb.value = 1; u.uBold.value = 0; u.uNoise.value.w = 0; } }
+				u.uScan.value[0].copy(s.scan); u.uScan.value[1].set(0, 0, -1, 0); if (this.walker) { u.uVeil.value.copy(afterVeil(T)); const g = afterGlow(T); if (g) u.uScan.value[1].copy(g); }
 				this.traffic(T);
 			}, () => this.shadow(surveyState(T0).shadow), walk ? z.bend : 0, 1, surveyState(T0).rush);
 			u.uBold.value = 0; u.uNoise.value.w = 0;
@@ -514,6 +521,8 @@ export class CityRenderer {
 		this.r.clearDepth();
 	}
 
+	/** The shutter stays open longer the faster the long film runs. */
+	private open = 1;
 	private expose(frame: number, end: number, place: (t: number) => void, shadow: () => void, glitch: number, fade: number, rush = 0, draw?: (t: number, weight: number) => void) {
 		const t0 = frame / FPS;
 		const n = Math.round(this.opt.subframes * (rush > 0.5 ? 3 : rush > 0.2 ? 1.75 : 1)); // fast moves need finer steps
@@ -522,7 +531,7 @@ export class CityRenderer {
 		this.r.clear();
 		for (let k = 0; k < n; k++) {
 			// ~145 degree shutter, never crossing a cut
-			const t = Math.min(end - 1e-4, t0 + (k / n) * (this.look?.shutter ?? 0.4) / FPS);
+			const t = Math.min(end - 1e-4, t0 + (k / n) * (this.look?.shutter ?? 0.4) * this.open / FPS);
 			if (draw) { if (k === 0) shadow(); draw(t, 1 / n); continue; }
 			place(t); this.sync();
 			if (this.look) { this.u.uLine.value *= this.look.lines ?? 1; this.u.uGain.value *= this.look.gain ?? 1; }

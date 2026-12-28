@@ -10,8 +10,9 @@ import {ridePose} from '../search/ride.ts';
 import {along, mark, monotone} from '../search/route.ts';
 import {lerp, ramp, smooth, smoother} from '../timeline.ts';
 import {LOG} from './story.ts';
-import {M, clock} from './timeline.ts';
+import {M, STILL, clock, past} from './timeline.ts';
 import {type Campus, type Placed, campus, saved, skip} from './campus.ts';
+import {hurried, read} from './tempo.ts';
 import {hops} from './zoom.ts';
 
 export type Walk = '' | 'A' | 'B' | 'C' | 'D' | 'E' | 'AE';
@@ -19,9 +20,14 @@ export const CHOSEN: Walk = 'AE';
 export let walk: Walk = '';
 export const LEN = 6, FROM = M.survey - LEN;
 /** Film time of a moment of the running film: the seconds between the station and FROM are not there. */
-export const filmTime = (T: number, id: Walk, to: Campus = '') => skip(id && T >= M.ride - 1e-6 ? T + FROM - M.ride : T, to);
+const cutTime = (T: number, id: Walk, to: Campus = '') => { const t = past(T); return skip(id && t >= M.ride - 1e-6 ? t + FROM - M.ride : t, to); };
+const cutLength = (id: Walk, to: Campus = '') => M.total - (STILL.to - STILL.at) - (id ? FROM - M.ride : 0) - saved(to);
+const tables = new Map<string, ReturnType<typeof hurried>>();
+const table = (id: Walk, to: Campus) => { const k = `${id}/${to}`; if (!tables.has(k)) tables.set(k, hurried(cutLength(id, to), (f) => cutTime(f, id, to))); return tables.get(k)!; };
+/** The same with the speed of each passage (tempo.ts): what the film shows T seconds after its start. */
+export const filmTime = (T: number, id: Walk, to: Campus = '') => cutTime(read(table(id, to).to, T), id, to);
 /** Length of the film on its own clock. */
-export const lengthOf = (id: Walk, to: Campus = '') => M.total - (id ? FROM - M.ride : 0) - saved(to);
+export const lengthOf = (id: Walk, to: Campus = '') => table(id, to).length;
 export const walking = (T: number) => walk !== '' && T >= FROM - 1e-6 && T < M.survey;
 
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
@@ -40,6 +46,11 @@ const RUNS: Record<string, (t: number) => number> = {
 };
 const run = (t: number) => (RUNS[walk === 'AE' ? 'A' : walk] ?? RUNS.E)(t);
 const pace = (t: number) => (run(Math.min(LEN, t + 0.02)) - run(Math.max(0, t - 0.02))) / 0.04;
+
+/** Metres made along the way. */
+export const metres = (T: number) => run(Math.max(0, Math.min(LEN, T - FROM)));
+/** Metres a second at which the camera of A and AE comes by a place. */
+export const paceAt = (() => { const N = 600, s = Array.from({length: N + 1}, (_, i) => RUNS.A((LEN * i) / N)); return (x: number) => { const i = Math.max(1, Math.min(N, s.findIndex((q) => q >= x) < 0 ? N : s.findIndex((q) => q >= x))); return ((s[i] - s[i - 1]) * N) / LEN; }; })();
 
 // --- B: the street cameras ------------------------------------------------------------------------------------------------
 /** Where the camera hangs (metres along the way, to the side, up), where he walks (from, to), lens. */
@@ -70,7 +81,7 @@ const road = (t: number, side: number, y: number, slow: number, fast: number): P
 	return {pos: V(c.x, y + Math.sin(t * 53) * 0.02 * b, c.z), target: V(a.x, lerp(1.15, 1.6, k), a.z), fov: lerp(slow, fast, smooth(k)), roll: lean(s, v) * k + Math.sin(t * 61) * 0.3 * b};
 };
 const POSE: Record<Exclude<Walk, ''>, (t: number) => Pose> = {
-	A: (t) => road(t, -0.75, 1.42, 52, 84), AE: (t) => road(t, -0.75, 1.42, 52, 84), E: (t) => road(t, 0, lerp(1.2, 2.6, smooth(ramp(t, 0.3, 1.6))), 60, 86), B: post,
+	A: (t) => road(t, -0.75, 1.42, 52, 84), AE: (t) => road(t, -0.75, 2.2, 52, 84), E: (t) => road(t, 0, lerp(1.2, 2.6, smooth(ramp(t, 0.3, 1.6))), 60, 86), B: post,
 	C: (t) => {
 		const s = run(t), a = beside(s - 34), b = beside(s + 70), l = Math.hypot(b.x - a.x, b.z - a.z), dx = (b.x - a.x) / l, dz = (b.z - a.z) / l, up = smoother(ramp(t, 0.1, 1.5)) * (1 - smoother(ramp(t, 4.35, LEN))), h = lerp(0.9, 88, up), c = beside(s), back = lerp(6, 14, up);
 		return {pos: V(c.x - dx * back, h, c.z - dz * back), target: V(c.x + dx * 6, 0, c.z + dz * 6), fov: lerp(58, 66, up), roll: 0};
@@ -100,14 +111,13 @@ export const walkState = (T: number) => {
 		bore: walk === 'D' ? new THREE.Vector3(smooth(ramp(t, 0.35, 1.1)) * 2.5, 4.6, Math.min(STRAIGHT + 14, s + 16 + v * 0.13)) : new THREE.Vector3(0, 0, 0),
 		trail: walk === 'C' && t > 0.75 ? s : -1, dot: walk === 'C' ? ramp(t, 0.6, 0.9) * (1 - ramp(t, 5.2, 5.6)) : 0,
 		shadow: (b ? [p.x, p.z, 120] : [a.x, a.z, 240]) as [number, number, number], fog: walk === 'C' ? 1 / 1500 : b ? 1 / 420 : dark() ? 1 / 600 : 1 / 700, line: b ? 0.8 : walk === 'C' ? 0.7 : 0.9, gain: 1.25,
-		rush: b ? 0 : walk === 'C' ? 0.25 * Math.sin(Math.PI * ramp(t, 4.4, LEN)) : 0.85 * smooth(ramp(v, 60, 480)),
+		rush: b ? 0 : walk === 'C' ? 0.25 * Math.sin(Math.PI * ramp(t, 4.4, LEN)) : (walk === 'AE' ? 0.35 : 0.85) * smooth(ramp(v, 60, 480)),
 	};
 };
-/** After the walk the dark lasts until the scan of the campus has gone over it. */
-export const afterVeil = (T: number) => new THREE.Vector4(A0.x, A0.z, wave(LEN), dark() ? 0.97 * (1 - smooth(ramp(T, M.survey + 2.4, M.survey + 3.6))) : 0);
-
-/** And its light goes out while the camera rises, before the scan of the campus starts. */
-export const afterGlow = (T: number) => { const k = 1 - smooth(ramp(T, M.survey, M.survey + 0.9)); return dark() && k > 0 ? new THREE.Vector4(A0.x, A0.z, wave(LEN), force(LEN) * k) : undefined; };
+/** After the walk the wave does not stop at the gate: while the camera rises it runs on over the town, the dark opening with it, until it has left the picture. */
+const onward = (T: number) => wave(LEN) + 5000 * ramp(T, M.survey, M.survey + 1.15) ** 1.7;
+export const afterVeil = (T: number) => new THREE.Vector4(A0.x, A0.z, onward(T), dark() && T < M.survey + 1.15 ? 0.97 : 0);
+export const afterGlow = (T: number) => (dark() && T < M.survey + 1.15 ? new THREE.Vector4(A0.x, A0.z, onward(T), lerp(force(LEN), 0.6, smooth(ramp(T, M.survey, M.survey + 0.3)))) : undefined);
 
 /** His past images: metres along the way, brightness, how much of it is there. */
 const ROW = (() => { const o: number[] = []; let s = 5; while (s < END + 5) { o.push(s); const left = END + 5 - s; s += left < 46 ? lerp(0.62, 2.6, left / 46) : s < 40 ? 2.9 : 5; } return o; })();

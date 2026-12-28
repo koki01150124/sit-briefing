@@ -9,17 +9,18 @@ import {M} from '../mission/timeline.ts';
 import {smooth} from '../timeline.ts';
 import {CENTRE, Crowd} from './crowd.ts';
 import {type Photo, groundFrag, photoAt, photoFrag, photoParts, photoVert} from './photo.ts';
+import {type Hall, buildHall, hallFaceFrag, hallFaceVert, hallLineFrag, hallLineVert} from './hall.ts';
 import {HOP, Pixels, hop, reading} from './pixels.ts';
 import {pulseAt, pulseGlsl} from './pulse.ts';
 import {type Street, buildStreet, joined} from './street.ts';
 import {boxFrag, boxVert, passGlsl} from './transfer.ts';
-import {cityE, cityQ, emitting, floorE, floorQ, frameE, frameQ, sheetQ, streetQ} from './quality.ts';
+import {cityE, cityQ, emitting, floorE, floorQ, frameE, frameQ, frameVertE, sheetQ, streetQ} from './quality.ts';
 import {SHONAN_SHINJUKU, lightOf} from './linecolours.ts';
 import {current, gone, pulled, straight} from './transit.ts';
 import * as X from './shaders.ts';
 import {type Relief, contourFrag, contourVert, contours, heightOf, liftGlsl, reliefAt, reliefUniforms, sheetFrag, sheetVert, wallFrag, wallVert} from './relief.ts';
 
-export type Shibuya = CityData & {crossings: number[][]; relief: Relief; street: Street};
+export type Shibuya = CityData & {crossings: number[][]; relief: Relief; street: Street; hall: Hall};
 /** scripts/build-network.ts: `d` = metres along the tracks from Shibuya; `c` = colour of the line; tracks = those on the ground in Shibuya; stations = lat, lon, metres. */
 export type Network = {km: number; names: number; found: number; lines: {t: number; c: string; p: number[][]; d: number[]}[]; stations: number[][]; routes: {jp: string; change: string; m: number; p: number[][]; c: string[]}[]; tracks: {c: string; p: number[]}[]};
 /** Pieces of the line behind a car. */
@@ -68,7 +69,7 @@ export class Approach {
 		const v = this.v = {
 			...reliefUniforms(data.relief),
 			uCentre: {value: new THREE.Vector3(0, -R, 0)}, uEye: {value: new THREE.Vector3()}, uLight: {value: new THREE.Vector3()}, uNight: {value: 1}, uPhoto: {value: 1}, uAlt: {value: 1}, uStars: {value: 1},
-			uF: {value: new THREE.Vector4()}, uG: {value: new THREE.Vector4()}, uRail: {value: 0}, uTick: {value: 0}, uPulse: {value: new THREE.Vector4(0, -1, 0, 1)}, uPass: {value: new THREE.Vector2(1e6, 1e6)}, uBand: {value: 16}, uUp: {value: UP_WALLS}, uWave: {value: new THREE.Vector4(CENTRE[0], CENTRE[1], -1, 1)}, uWaveK: {value: new THREE.Vector2(0, 1)}, uTown: {value: 1}, uPunch: {value: 0}, uHead: {value: 0}, uWay: {value: 0}, uGo: {value: 0}, uPull: {value: 0}, uGone: {value: 0}, uSearch: {value: new THREE.Vector4()}, uRise: {value: 1e6}, uMap: {value: 1e6}, uBold: {value: 0}, uTop: {value: 0},
+			uF: {value: new THREE.Vector4()}, uG: {value: new THREE.Vector4()}, uRail: {value: 0}, uHall: {value: new THREE.Vector2()}, uTick: {value: 0}, uPulse: {value: new THREE.Vector4(0, -1, 0, 1)}, uPass: {value: new THREE.Vector2(1e6, 1e6)}, uBand: {value: 16}, uUp: {value: UP_WALLS}, uWave: {value: new THREE.Vector4(CENTRE[0], CENTRE[1], -1, 1)}, uWaveK: {value: new THREE.Vector2(0, 1)}, uTown: {value: 1}, uPunch: {value: 0}, uHead: {value: 0}, uWay: {value: 0}, uGo: {value: 0}, uPull: {value: 0}, uGone: {value: 0}, uSearch: {value: new THREE.Vector4()}, uRise: {value: 1e6}, uMap: {value: 1e6}, uBold: {value: 0}, uTop: {value: 0},
 			uReal: {value: new THREE.Vector3()}, tWide: {value: null as THREE.Texture | null}, tNear: {value: null as THREE.Texture | null},
 		};
 		const mat = (vs: string, fs: string, own: Record<string, THREE.IUniform> = {}, o: THREE.ShaderMaterialParameters = {}) => { const m = new THREE.ShaderMaterial({vertexShader: vs, fragmentShader: better ? emitting(fs) : fs, side: THREE.DoubleSide, ...o}); m.uniforms = {...u, ...v, ...own}; return m; };
@@ -107,6 +108,8 @@ export class Approach {
 		add(this.ground, new THREE.Mesh(ribbons(data.crossings.map((p) => ({p, w: 5, c: 0})), 0), mat(flatVert, X.zebraFrag, THINGS, onLand)), 5);
 		const track = ribbons(data.rails.map((p) => ({p: cut(p), w: 3.4, c: 0})), 0); track.setAttribute('aTint', new THREE.BufferAttribute(tintOf(track.getAttribute('position').array, net.tracks), 3));
 		add(this.ground, new THREE.Mesh(track, mat(flatVert.replace('void main(){', 'attribute vec3 aTint; varying vec3 vTint; void main(){ vTint = aTint;'), X.trackFrag, {}, onLand)), 6);
+		// the stations under and over the tracks, seen through the ground until the town stands
+		const hall = buildHall(data.hall); add(this.ground, new THREE.Mesh(hall.faces, mat(hallFaceVert, hallFaceFrag, {}, glow)), 6.2); add(this.ground, new THREE.Mesh(hall.lines, mat(hallLineVert, hallLineFrag, {uWide: {value: 1.15}}, top)), 6.4);
 		const city = buildCity(data, undefined, land, plain, photo && new Set(photo.mesh.covered));
 		const cityVert = S.cityVert.replace('attribute float aDist;', 'attribute float aDist, aLift; uniform float uRelief; varying float vLift;').replace('  vP = p;', '  vLift = aLift*uRelief; p.y += vLift; vP = p;'), street = buildStreet(data.street, land);
 		const blockVert = plain ? cityVert.replace('void main(){', `uniform float uTick;${pulseGlsl}void main(){`).replace('p.y += vLift;', 'p.y += vLift; vec3 j = jolt(aDist,position.y,uTick); p.xz += j.xy; vJolt = j.z; vNum = aDist;').replace('attribute float aDist, aLift;', 'attribute float aDist, aLift; varying float vJolt, vNum;') : cityVert, still = {uPulse: {value: new THREE.Vector4(0, -1, 0, 1)}, uGhost: {value: 0}};
@@ -114,9 +117,9 @@ export class Approach {
 		add(this.town, new THREE.Mesh(city.geo, mat(blockVert, plain ? cityE : better ? cityQ : S.cityFrag.replaceAll('vP.y', '(vP.y-vLift)').replace('gl_FragColor = vec4(col*uGain, 1.0)', 'gl_FragColor = vec4(col*uGain*uTown, 1.0)').replace('uniform vec3 uSun;', 'uniform vec3 uSun; uniform float uTown; varying float vLift;'), {...BLOCKS, uGhost: {value: 0}})), 7);
 		add(this.shade, new THREE.Mesh(city.geo, mat(cityVert, depth, BLOCKS)), 0); add(this.shade, new THREE.Mesh(street.geo, mat(cityVert, depth, THINGS)), 0);
 		if (better) add(this.town, new THREE.Mesh(street.geo, mat(plain ? blockVert : cityVert, plain ? cityE : cityQ, {...THINGS, ...still})), 7);
-		add(this.town, new THREE.Mesh(city.lines, mat(X.frameVert, plain ? frameE : better ? frameQ : X.frameFrag, plain ? {...BLOCKS, uGhost: {value: 0}} : {...BLOCKS, ...still}, {transparent: true, depthWrite: false})), 8);
-		if (plain) { this.ghost = new THREE.Mesh(city.lines, mat(X.frameVert, frameE, {...BLOCKS, uGhost: {value: 1}}, {transparent: true, depthWrite: false})); add(this.town, this.ghost, 8); }
-		add(this.town, new THREE.Mesh(street.lines, mat(X.frameVert, plain ? frameE : better ? frameQ : X.frameFrag, {...THINGS, ...still}, {transparent: true, depthWrite: false})), 8);
+		add(this.town, new THREE.Mesh(city.lines, mat(plain ? frameVertE : X.frameVert, plain ? frameE : better ? frameQ : X.frameFrag, plain ? {...BLOCKS, uGhost: {value: 0}} : {...BLOCKS, ...still}, {transparent: true, depthWrite: false})), 8);
+		if (plain) { this.ghost = new THREE.Mesh(city.lines, mat(frameVertE, frameE, {...BLOCKS, uGhost: {value: 1}}, {transparent: true, depthWrite: false})); add(this.town, this.ghost, 8); }
+		add(this.town, new THREE.Mesh(street.lines, mat(plain ? frameVertE : X.frameVert, plain ? frameE : better ? frameQ : X.frameFrag, {...THINGS, ...still}, {transparent: true, depthWrite: false})), 8);
 		if (photo) {
 			for (const [k, t] of Object.entries(photo.pics)) { t.colorSpace = THREE.NoColorSpace; t.anisotropy = 8; t.flipY = /^(wide|near)/.test(k); } // glTF counts from the top
 			v.tWide.value = photo.pics['wide.jpg']; v.tNear.value = photo.pics['near.jpg'];
@@ -172,7 +175,7 @@ export class Approach {
 		// the sun is just under the far edge of the globe
 		v.uLight.value.set(-0.42, -0.30, -0.86).normalize();
 		this.layers.forEach((m, i) => { m.uniforms.uShow.value = i < 2 ? 1 : (1 - night) * (i === 6 ? smooth(Math.min(1, Math.max(0, (22000 - h) / 14000))) : 1); });
-		v.uF.value.set(...s.sent as [number, number, number, number]); v.uG.value.set(...s.set as [number, number, number, number]); this.pass.forEach((p, i) => p.set(s.sent[i], s.set[i])); v.uRail.value = s.rails; v.uTick.value = Math.floor(T * 15 + 1e-4) % 97;  v.uTown.value = s.town; v.uPunch.value = s.punch; v.uHead.value = headAt(T); v.uWay.value = s.way; v.uGo.value = wentAt(T); v.uRelief.value = reliefAt(T); for (const o of this.layered) o.visible = s.layers > 0 && s.land > 0; if (this.floor) this.floor.visible = T >= M.cross; v.uLand.value.set(s.land, s.layers); v.uSearch.value.set(s.wave, s.front, s.net, s.seek); this.net.visible = T > M.net - 0.1;
+		v.uF.value.set(...s.sent as [number, number, number, number]); v.uG.value.set(...s.set as [number, number, number, number]); this.pass.forEach((p, i) => p.set(s.sent[i], s.set[i])); v.uRail.value = s.rails; v.uHall.value.set(s.hall, s.halls); v.uTick.value = Math.floor(T * 15 + 1e-4) % 97;  v.uTown.value = s.town; v.uPunch.value = s.punch; v.uHead.value = headAt(T); v.uWay.value = s.way; v.uGo.value = wentAt(T); v.uRelief.value = reliefAt(T); for (const o of this.layered) o.visible = s.layers > 0 && s.land > 0; if (this.floor) this.floor.visible = T >= M.cross; v.uLand.value.set(s.land, s.layers); v.uSearch.value.set(s.wave, s.front, s.net, s.seek); this.net.visible = T > M.net - 0.1;
 		const D = current === 'D' && T >= M.travel - 0.05; v.uPull.value = D ? pulled(T) : 0; v.uGone.value = D ? gone(T) : 0; this.marks.visible = D && T > M.travel + 0.7;
 		this.found.forEach((r, i) => { r.uHead.value = r.all * candidate(T, i); r.uWay.value = s.others; });
 		// on the crossing the lights are red for the cars

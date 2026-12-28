@@ -61,7 +61,8 @@ export const TALL = 1.75;
 
 /** The check of everybody there: a scan from the middle of the crossing, over the street and up the walls round it (transfer.ts). */
 const REACH = 160, SWEEP = M.absent - 0.35 - M.sweep;
-export const checkRing = (T: number) => REACH * ramp(T, M.sweep, M.sweep + SWEEP) ** 1.15;
+/** Past the crossing it does not stop: faster and faster up the walls, until it has left the picture. */
+export const checkRing = (T: number) => { const k = Math.max(0, (T - M.sweep) / SWEEP); return REACH * k ** (k < 1 ? 1.15 : 1.9); };
 export const checkedAt = WALK.map((_, i) => { const q = walkerAt(i, M.sweep + SWEEP * 0.4); return M.sweep + SWEEP * Math.min(1, Math.hypot(q.x - CENTRE[0], q.z - CENTRE[1]) / REACH) ** (1 / 1.15); });
 
 const floorVert = 'varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix*viewMatrix*vec4(position,1.0); }';

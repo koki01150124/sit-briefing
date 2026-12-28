@@ -174,6 +174,9 @@ void main(){
   gl_FragColor = vec4(col*uGain, a*mix(0.05,1.0,pow(f,1.3)));
 }`;
 
+/** Outlines of the houses in the long film: a hair wide and grey, as in the model film. For lineVert, lineFrag and what is made from them. */
+export const thin = (f: string, k = 0.85) => f.replace('uPx*mix(0.62, 1.15, exp(-dist/330.0))', 'uPx*mix(0.36, 0.60, exp(-dist/330.0))').replace('LINE*vI*uLine*mix(0.03,1.0,f)', `LINE*vI*uLine*${k.toFixed(2)}*mix(0.03,1.0,f)`);
+
 export const flatVert = common + /* glsl */ `
 attribute vec4 aInfo; varying vec3 vP; varying vec4 vI;
 void main(){ vP = position; vI = aInfo; gl_Position = projectionMatrix*viewMatrix*vec4(position,1.0); }`;

@@ -2,8 +2,8 @@
 import {useMemo} from 'react';
 import {useCurrentFrame} from 'remotion';
 import * as THREE from 'three';
-import {Abs, Callout, Chrome, DIM, HAIR, HOT, INK, M as EDGE, blinkIn, makeProjector} from '../hud/Hud.tsx';
-import {COND, MONO} from '../hud/fonts.ts';
+import {Callout, Chrome, DIM, HAIR, HOT, INK, blinkIn, makeProjector} from '../hud/Hud.tsx';
+import {Table} from '../hud/model.tsx';
 import {applyPose} from '../scene/camera.ts';
 import {type Site, latLon} from '../sites/types.ts';
 import {FPS, HEIGHT, WIDTH} from '../timeline.ts';
@@ -18,10 +18,8 @@ const Plan = ({T, pos}: {T: number; pos: THREE.Vector3}) => {
 	const trail = useMemo(() => Array.from({length: 121}, (_, i) => { const p = stationPose(M.station + (AT.end * i) / 120).pos; return [p.x - st.origin[0], p.z - st.origin[1]]; }), []);
 	const n = Math.max(1, Math.round(((T - M.station) / AT.end) * 120)), x = (pos.x - st.origin[0] - X0) * PX, y = (pos.z - st.origin[1] - Z0) * PX;
 	return (
-		<Abs style={{right: EDGE, top: 168, width: W, opacity: blinkIn(T, M.station + 0.15)}}>
-			<div style={{position: 'absolute', inset: '-10px -16px -12px', background: 'rgba(2,5,10,0.74)', zIndex: -1}} />
-			<div style={{fontFamily: COND, fontWeight: 500, fontSize: 24, lineHeight: '36px', color: INK, borderBottom: `1px solid ${HAIR}`, marginBottom: 8}}>STATION PLAN / TSUJIDO</div>
-			<svg width={W} height={H} style={{display: 'block', overflow: 'hidden'}}>
+		<Table title="STATION PLAN" width={W * 0.75} opacity={blinkIn(T, M.station + 0.15)}>
+			<svg width={W * 0.75} height={H * 0.75} viewBox={`0 0 ${W} ${H}`} style={{display: 'block', overflow: 'hidden', opacity: 0.8}}>
 				{st.cover.map((c) => <path key={c.i} d={d(c.p, true)} fill="rgba(176,199,230,0.07)" stroke={HAIR} strokeWidth={1} />)}
 				<path d={d(st.platform.p, true)} fill="rgba(176,199,230,0.16)" stroke={INK} strokeWidth={1.6} />
 				{st.paths.map((p) => <path key={p.id} d={d(p.p)} fill="none" stroke={DIM} strokeOpacity={0.45} strokeWidth={Math.max(3, p.w * PX)} />)}
@@ -30,8 +28,7 @@ const Plan = ({T, pos}: {T: number; pos: THREE.Vector3}) => {
 				<rect x={(st.gate.p[0] - X0) * PX - 5} y={(st.gate.p[1] - Z0) * PX - 5} width={10} height={10} fill="none" stroke={INK} strokeWidth={2} />
 				<circle cx={x} cy={y} r={7} fill={HOT} /><circle cx={x} cy={y} r={7 + 14 * ((T * 2) % 1)} fill="none" stroke={HOT} strokeOpacity={1 - ((T * 2) % 1)} strokeWidth={2} />
 			</svg>
-			<div style={{fontFamily: MONO, fontWeight: 500, fontSize: 20, lineHeight: '30px', color: DIM, marginTop: 6}}>DATA OpenStreetMap / PLATEAU</div>
-		</Abs>
+		</Table>
 	);
 };
 
@@ -42,7 +39,7 @@ export const StationHud = ({site}: {site: Site}) => {
 	const project = makeProjector(cam), dir = pose.target.clone().sub(pose.pos).normalize(), [la, lo] = latLon(site.lat, site.lon, pose.pos.x, pose.pos.z), g = briefGlitch(T);
 	const vis = (at: number) => (at < 1 ? 1 : 0) * (g > 0.5 && Math.floor(frame) % 2 ? 0.55 : 1), spot = (p: THREE.Vector3) => project(p.x, p.y, p.z);
 	const floor = pose.pos.y > UP + 0.6 ? 'GATES' : t < AT.top ? 'PLATFORM' : 'STREET', at = t < AT.foot ? 0 : t < AT.corner ? AT.foot : AT.corner;
-	const rows: [string, string][] = [['LAT', la], ['LON', lo], ['FLOOR', floor], ['SPEED', `${(speed(T) * 3.6).toFixed(0)} km/h`]];
+	const rows: [string, string][] = [['LAT', la], ['LON', lo], ['ALT', `${pose.pos.y.toFixed(1)} m`], ['FLOOR', floor], ['SPEED', `${(speed(T) * 3.6).toFixed(0)} km/h`]];
 	return (
 		<div style={{position: 'absolute', inset: 0, transform: `translateX(${g > 0.05 ? Math.sin(frame * 91.7) * g * 14 : 0}px)`, color: INK, fontVariantNumeric: 'tabular-nums', textShadow: '0 0 6px rgba(0,0,0,0.9), 0 0 2px rgba(0,0,0,0.9)'}}>
 			<Chrome t={T} frame={frame} site={site} shot={5} name={['PLATFORM', 'TICKET GATE', 'SOUTH EXIT'][at === 0 ? 0 : at === AT.foot ? 1 : 2]} nameAt={M.station + at} hdg={(Math.atan2(dir.x, -dir.z) * 180) / Math.PI} rows={rows} vis={vis} cross={false} />

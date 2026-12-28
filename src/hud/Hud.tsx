@@ -8,6 +8,7 @@ import {CUE, FPS, HEIGHT, SHOTS, WIDTH, activeScan, clamp01, easeOut, lerp, ramp
 import {type LockTarget, type Site, latLon} from '../sites/types.ts';
 import {useWords} from './english.ts';
 import {COND, JP, MONO} from './fonts.ts';
+import {Frame, Label} from './model.tsx';
 
 export const INK = '#dbe7f7';
 export const DIM = 'rgba(184,206,236,0.84)';
@@ -100,6 +101,7 @@ const HeadingTape = ({hdg}: {hdg: number}) => {
 export const Callout = ({at, t, p, dx, dy, jp, en, sub, hot, until = 99}: {until?: number; at: number; t: number; p: V2; dx: number; dy: number; jp: string; en: string; sub?: string; hot?: boolean}) => {
 	const small = useContext(HudLook)?.small ?? 1, {on, say, face} = useWords(), main = say(jp), second = on && en === main ? '' : en;
 	if (t < at || t > until || !p.ok || p.x < 40 || p.x > WIDTH - 40 || p.y < 40 || p.y > HEIGHT - 40) return null;
+	if (on) return <Label t={t} at={at} x={p.x} y={p.y} dx={dx} dy={dy} main={main} second={second} sub={sub} hot={hot} typed={typed} />;
 	const k = easeOut(ramp(t, at, at + 0.25));
 	const c = hot ? HOT : INK;
 	const ex = p.x + dx, ey = p.y + dy, dir = Math.sign(dx) || 1;
@@ -213,7 +215,13 @@ const Place = ({t, site, opacity}: {t: number; site: Site; opacity: number}) => 
 
 /** The name in Japanese stands beside the English one, except in the film that has none. */
 const Native = ({children}: {children: ReactNode}) => (useContext(HudLook) ? null : <>{children}</>);
-export const Chrome = ({t, frame, site, shot, name, nameAt, hdg, rows, vis, cross}: {t: number; frame: number; site: Site; shot: number; name: string; nameAt: number; hdg: number; rows: [string, string][]; vis: (at: number) => number; cross: boolean}) => (
+type ChromeProps = {t: number; frame: number; site: Site; shot: number; name: string; nameAt: number; hdg: number; rows: [string, string][]; vis: (at: number) => number; cross: boolean};
+/** The long film has a frame of its own (model.tsx). */
+export const Chrome = (p: ChromeProps) => {
+	const film = useContext(FilmClock), long = useContext(HudLook) !== null, f = film ? film.frame : p.frame, s = film ? f / FPS : p.t;
+	return long ? <Frame clock={`00:${pad(Math.floor(s / 60), 2)}:${pad(s % 60, 2)}`} shot={pad(p.shot + (film?.cam ?? 0), 2)} frame={Math.floor(f)} name={typed(p.name, p.t, p.nameAt, 45)} hdg={p.hdg} rows={p.rows} vis={p.vis} /> : <Plain {...p} />;
+};
+const Plain = ({t, frame, site, shot, name, nameAt, hdg, rows, vis, cross}: ChromeProps) => (
 		<>
 			{/* legibility gradients behind the top and bottom bands */}
 			<Bands />

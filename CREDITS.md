@@ -3,9 +3,10 @@
 | データ | 提供 | 用途 | 表記 |
 |---|---|---|---|
 | 3D都市モデル(Project PLATEAU)藤沢市 2025年度 | 国土交通省 | 建物 19,970 棟の外形と高さ | 「3D都市モデル(Project PLATEAU)(国土交通省)を加工して作成」 |
-| OpenStreetMap | OpenStreetMap contributors (ODbL) | 道路・線路・施設名、渋谷の歩道橋・高架・信号・街灯・バス停・街路樹（高さは推定）、茅ヶ崎市側の建物 13,120 棟 | © OpenStreetMap contributors |
+| OpenStreetMap | OpenStreetMap contributors (ODbL) | 道路・線路・施設名、渋谷の歩道橋・高架・信号・街灯・バス停・街路樹（高さは推定）、渋谷駅と周辺の駅のホーム・通路・階段（高さは推定）、茅ヶ崎市側の建物 13,120 棟 | © OpenStreetMap contributors |
 | Gemini TTS(`gemini-3.8-flash-tts`、声 Vindemiatrix) | Google | 湘南工科大学版のナレーション(AI音声) | - |
 | IBM Plex Mono / IBM Plex Sans JP / Barlow Condensed | 各作者 (SIL OFL 1.1) | HUD | - |
+| JetBrains Mono / Rajdhani / M PLUS 1p | 各作者 (SIL OFL 1.1) | 長い版のHUDと字幕 | - |
 | Inter / Source Serif 4 | 各作者 (SIL OFL 1.1) | 長い版のノートパソコンの画面 | - |
 | 3D都市モデル(Project PLATEAU)渋谷区 2023年度 | 国土交通省 | 長い版の渋谷の建物 12,762 棟 | 上の藤沢市と同じ |
 | 地理院タイル(全国最新写真(シームレス)) | 国土地理院 | 長い版の降下と移動の地面(白黒にして加工) | 「地理院タイルを加工して作成」。広域は Landsat8画像(GSI,TSIC,GEO Grid/AIST)、Landsat8画像(courtesy of the U.S. Geological Survey)、海底地形(GEBCO) |
@@ -31,6 +32,7 @@
 
 「私を探す」版では、1号館の外形と高さは PLATEAU、AI R&Dセンターが1号館1階にあることは大学の発表(https://digitalpr.jp/r/44943 )によります。
 室内は提供された写真2枚をもとに再現したもので、1階の中での位置と寸法は推定、ほかの人物・人数・一致率・階の高さは架空です。ナレーションは `gemini-3.8-flash-lite-tts`。
+長い版の AI R&Dセンターは、設計者 EAU + atelier fujirooll の公開ページ(http://eau-a.co.jp/works/sit1.html )の俯瞰パース、写真、説明文を見て作り直したものです(図や写真そのものは使っていません)。1号館の中での位置は、図のグラウンドの向き、柱の間隔、PLATEAU の外形、国土地理院の航空写真を照らし合わせた推定で、寸法も推定です。人物は架空です。
 
 - 屋上設備、窓とその明かり
 - 海面の波の模様(海岸線と砂浜の形は実データ)

@@ -23,15 +23,25 @@ export let campus: Campus = '';
 const has = (c: string, id: Campus = campus) => id.includes(c);
 const PICK = M.checks[0] - 0.9; // SELECT
 /** Start of the stretch each one draws itself, all end where the old film goes on. */
-export const SLOT = {A: M.lift - 5, B: 64.4, C: M.room - 4.1, D: M.room - 1.5, R: M.card - 6.7};
+export const SLOT = {A: M.lift - 5, B: 64.4, C: M.room - 4.1, D: M.room - 1.5, R: M.card - 7.2};
 /** R: here the camera begins to fall; FALLEN = behind him. */
 export const DIVE = M.card - 4.4, FALLEN = M.card - 2.9;
+/** He is caught in the brackets; then the camera drops. */
+export const LOCK = SLOT.R + 2.1;
 /** Start of the shot into the screen; before M.end there is no cut then. */
 export const plungeFrom = () => (has('R') ? DIVE : M.end);
 /** The look through the roof lasts until here before the fall. */
 const LOOKED = M.xray + 2.9;
 /** End of the scan of the campus. */
-const SCANNED = M.survey + 2.75;
+const SCANNED = M.survey + 3.8;
+/** What is left out between the scan from the air and the look into Building 1; the camera does not notice. */
+export const GAP = SLOT.R - SCANNED;
+/** In the air the camera circles over the campus all the while the wave runs, as in the model film: into the turn as it climbs, then evenly on. Centre, direction it looks from (degrees), distance, height angle, lens. */
+const TURN = {rate: 42, in: 0.9, az: 48, r: 330, el: 41, fov: 46, c: [-6, 6, 62]};
+type Ring = {c: number[]; az: number; r: number; el: number; fov: number; roll: number};
+const circling = (T: number): Ring => { const t = T - M.survey, on = t < TURN.in ? (t * t) / (2 * TURN.in) : t - TURN.in / 2; return {...TURN, az: TURN.az + TURN.rate * Math.max(0, on), r: TURN.r * Math.exp(-0.03 * t), roll: 0}; };
+const placed = ({c, az, r, el, fov, roll}: Ring): Pose => { const a = (az * Math.PI) / 180, e = (el * Math.PI) / 180; return {pos: new THREE.Vector3(c[0] + Math.sin(a) * Math.cos(e) * r, c[1] + Math.sin(e) * r, c[2] + Math.cos(a) * Math.cos(e) * r), target: new THREE.Vector3(c[0], c[1], c[2]), fov, roll}; };
+export const circle = (T: number) => placed(circling(T));
 export const surveyEnd = () => (has('R') ? SCANNED : PICK);
 type Cut = {at: number; to: number};
 const cutsOf = (id: Campus): Cut[] => [
@@ -48,7 +58,7 @@ const NEW: Record<string, Entry[]> = {
 	B: [{at: SLOT.B + 0.4, text: '学科棟 5棟を一斉に照合', len: 2.8}],
 	C: [{at: SLOT.C + 0.5, text: '1号館を階ごとに分解', len: 2.4}],
 	D: [], E: [],
-	R: [{at: SLOT.R + 0.75, text: '1号館 1階に反応', hot: true, len: 1.7}, {at: DIVE + 0.55, text: '対象を発見', hot: true, len: 1.35}, {at: DIVE + 2, text: '対象は今、Claude Code でこの映像を作っている', hot: true, len: 1.9}],
+	R: [{at: SLOT.R + 0.7, text: '1号館 1階に反応', hot: true, len: 1.35}, {at: LOCK, text: '対象を捕捉', hot: true, len: 2.4}, {at: DIVE + 2, text: '対象は今、Claude Code でこの映像を作っている', hot: true, len: 1.9}],
 };
 const ALL = [...LOG];
 export const setCampus = (id: Campus) => {
@@ -57,7 +67,6 @@ export const setCampus = (id: Campus) => {
 	const kept = ALL.filter((l) => !cuts.some((c) => l.at >= c.at && l.at < c.to) && !own.some((c) => l.at >= SLOT[c] && l.at < ends[c]));
 	LOG.length = 0; LOG.push(...[...kept, ...[...id].flatMap((c) => NEW[c])].sort((a, b) => a.at - b.at));
 	drops.length = 0; if (has('C') || has('D')) drops.push(M.room);
-	if (has('R')) drops.unshift(SLOT.R);
 	if (has('C')) drops.unshift(SLOT.C);
 };
 
@@ -123,17 +132,19 @@ export const partPose = (T: number, from: Pose): Pose => {
 	return {pos, target: pos.clone().addScaledVector(d, 10), fov: lerp(from.fov, ROOM.fov, smooth(k)), roll: 0};
 };
 // --- R: seen through the town ------------------------------------------------------------------------------------
-/** One take from SLOT.R into the screen: nothing may flicker in it that looks like a cut. */
+/** One take from the scan of the campus into the screen: nothing may flicker in it that looks like a cut. */
 export const oneTake = (T: number) => has('R') && T >= SLOT.R - 1e-6 && T < M.card;
 /** How far the storeys are gone (ground floor first), the lines drawn over them, the look of the room 0..1. */
 export const entering = (T: number) => { const d = T - DIVE; return {gone: [0, 1, 2, 3].map((i) => ramp(d, 0.35 + (3 - i) * 0.13, 0.7 + (3 - i) * 0.13)), over: 1 - smooth(ramp(d, 0.5, 1.05)), look: smooth(ramp(d, 0.35, 1.3))}; };
-/** Almost from straight above, from his back; it hardly moves. */
+/** Out of the circle without a stop: the turn runs out behind his back while the camera closes in on Building 1, until it hangs almost straight above him. */
+const IN = 2.1, HALT = DIVE - SLOT.R, BACK = 318, SLOW = 3;
 export const abovePose = (T: number): Pose => {
-	const d = T - SLOT.R, a = ((206 - 2.2 * d) * Math.PI) / 180, e = (63 * Math.PI) / 180, r = 128 - 3 * d, t = V(21, 2, -73);
-	return {pos: V(t.x + Math.sin(a) * Math.cos(e) * r, t.y + Math.sin(e) * r, t.z + Math.cos(a) * Math.cos(e) * r), target: t, fov: 42, roll: -4};
+	const d = T - SLOT.R, a = circling(T - GAP), k = smoother(ramp(d, 0, IN)), look = smooth(ramp(d, 0, 1.15)), a0 = circling(SCANNED).az, u = ramp(d, 0, HALT);
+	const az = d >= HALT ? BACK + SLOW * (d - HALT) : a0 * (2 * u ** 3 - 3 * u ** 2 + 1) + TURN.rate * HALT * (u ** 3 - 2 * u ** 2 + u) + BACK * (3 * u ** 2 - 2 * u ** 3) + SLOW * HALT * (u ** 3 - u ** 2);
+	return placed({c: [13, 2, -84].map((v, i) => lerp(a.c[i], v, look)), az, r: Math.exp(lerp(Math.log(a.r), Math.log(122), k)), el: lerp(a.el, 63, k), fov: lerp(a.fov, 42, k), roll: -4 * k});
 };
-/** The wave from the building over the town, and the light in the lines behind it. */
-export const through = (T: number) => { const d = T - SLOT.R - 0.17, r = d < 0 ? -1 : 270 * easeOut(ramp(d, 0, 1), 1.25); return {scan: new THREE.Vector4(21, -78, r, 0.8 * (1 - ramp(d, 0.45, 1))), reach: d < 0 ? -1 : 34 * easeOut(ramp(d, 0.12, 0.7), 1.3), seen: PEOPLE.map((_, i) => (d < 0 ? 0 : 1.4 * ramp(d, 0.45 + i * 0.05, 0.75 + i * 0.05)))}; };
+/** The wave from the building over the town, on until its last light has left the picture, and the light in the lines behind it. */
+export const through = (T: number) => { const d = T - SLOT.R - 0.85, r = d < 0 ? -1 : 480 * ramp(d, 0, 1.05) ** 1.1; return {scan: new THREE.Vector4(21, -78, r, 0.8), reach: d < 0 ? -1 : 34 * easeOut(ramp(d, 0.12, 0.7), 1.3), seen: PEOPLE.map((_, i) => (d < 0 ? 0 : 1.4 * ramp(d, 0.45 + i * 0.05, 0.75 + i * 0.05) * lerp(1, i === PEOPLE.length - 1 ? 1.5 : 0.22, ramp(T, LOCK + 0.1, LOCK + 0.35))))}; };
 
 export const stagePose = (T: number, from: Pose): Pose => { const s = stage(T); return s === 'R' ? abovePose(T) : s === 'A' ? leadPose(T) : s === 'C' ? partPose(T, from) : fallPose(T, from); };
 
@@ -152,4 +163,4 @@ export const hunt = (T: number) => {
 };
 /** The readings on him come only when he is there. */
 export const READ = M.locked - 0.4;
-export const stageName = (T: number) => (hunting(T) ? 'ROOM SEARCH' : {'': '', A: 'RECORD TRACE', C: 'STRUCTURE', D: 'DIRECT ENTRY', R: 'UNDER COVER'}[stage(T)]);
+export const stageName = (T: number) => (hunting(T) ? 'ROOM SEARCH' : {'': '', A: 'RECORD TRACE', C: 'STRUCTURE', D: 'DIRECT ENTRY', R: 'SUBJECT SEARCH'}[stage(T)]);

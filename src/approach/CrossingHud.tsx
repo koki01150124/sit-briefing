@@ -1,6 +1,6 @@
 /** HUD of the crossing: everybody checked, nobody found; the record run back, he is found in it and followed. */
-import {Abs, Callout, HOT, INK, M as EDGE, type V2, blinkIn} from '../hud/Hud.tsx';
-import {COND} from '../hud/fonts.ts';
+import {Callout, HOT, INK, type V2, blinkIn} from '../hud/Hud.tsx';
+import {Strips} from '../hud/model.tsx';
 import {HEIGHT, WIDTH, easeOut, ramp} from '../timeline.ts';
 import {M} from '../mission/timeline.ts';
 import {COUNT, SIZE, TALL, checkedAt, himSeen, walkerAt} from './crowd.ts';
@@ -29,16 +29,10 @@ export const CrossingHud = ({T, project}: {T: number; project: Project}) => {
 		<>
 			{/* the record looks like a record: lines, a frame, a mark */}
 			<div style={{position: 'absolute', inset: 0, opacity: out, background: 'repeating-linear-gradient(0deg, rgba(0,0,0,0.16) 0 2px, rgba(0,0,0,0) 2px 5px), radial-gradient(ellipse 75% 75% at 50% 50%, rgba(0,0,0,0) 55%, rgba(0,0,0,0.55) 100%)'}} />
-			<Abs style={{right: EDGE, top: 168, opacity: blinkIn(T, M.past) * out, display: 'flex', alignItems: 'center', gap: 16, padding: '4px 20px 6px', background: 'rgba(2,5,10,0.7)', border: `2px solid ${HOT}`, fontFamily: COND, fontWeight: 600, fontSize: 44, lineHeight: '54px', letterSpacing: '0.06em', color: HOT, whiteSpace: 'nowrap'}}>
-				<svg width={44} height={30}>{found ? <path d="M10 2L36 15L10 28Z" fill={HOT} /> : <path d="M22 2L2 15L22 28ZM42 2L22 15L42 28Z" fill={HOT} />}</svg>ARCHIVE
-			</Abs>
 			{found && a.ok ? (
 				<div style={{opacity: blinkIn(T, M.hit + 0.27) * (1 - ramp(T, M.follow + 1, M.follow + 1.4))}}>
-					<svg width={WIDTH} height={HEIGHT} style={{position: 'absolute', inset: 0}}><path d={corners(a.x - w, cy - hh, a.x + w, cy + hh, Math.min(34, w * 0.6))} fill="none" stroke={HOT} strokeWidth={3} /></svg>
-					<Abs style={{left: a.x + w + 26, top: cy - hh, background: 'rgba(2,5,10,0.78)', padding: '6px 18px 10px', whiteSpace: 'nowrap'}}>
-						<div style={{display: 'inline-block', background: HOT, color: '#0a0704', textShadow: 'none', fontFamily: COND, fontWeight: 600, fontSize: 30, lineHeight: '40px', padding: '0 14px'}}>FOUND IN RECORD</div>
-						<div style={{fontFamily: COND, fontWeight: 500, fontSize: 28, lineHeight: '42px', marginTop: 6}}>SUBJECT / NAME UNKNOWN</div>
-					</Abs>
+					<svg width={WIDTH} height={HEIGHT} style={{position: 'absolute', inset: 0}}><path d={corners(a.x - w, cy - hh, a.x + w, cy + hh, Math.min(34, w * 0.6))} fill="none" stroke={HOT} strokeWidth={2} /></svg>
+					<Strips left={a.x + w + 16} top={cy - hh} lines={[['FOUND IN RECORD', true], ['NAME UNKNOWN', false]]} />
 				</div>
 			) : null}
 			{T >= M.follow ? <Callout t={T} at={M.follow + 0.5} until={M.rise + 0.2} p={project(-4, 4, -92)} dx={170} dy={-120} jp="SHIBUYA STATION" en="ENTERED" hot /> : null}

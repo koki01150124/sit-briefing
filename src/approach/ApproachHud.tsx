@@ -2,9 +2,9 @@
 import {useMemo} from 'react';
 import {useCurrentFrame} from 'remotion';
 import * as THREE from 'three';
-import {Abs, Callout, Chrome, DIM, HAIR, HOT, INK, M as EDGE, blinkIn, makeProjector} from '../hud/Hud.tsx';
+import {Callout, Chrome, INK, M as EDGE, blinkIn, makeProjector} from '../hud/Hud.tsx';
+import {DATA, GREY, Notes, ORANGE, Row, Table} from '../hud/model.tsx';
 import {english} from '../hud/english.ts';
-import {COND, MONO} from '../hud/fonts.ts';
 import type {Site} from '../sites/types.ts';
 import {FPS, HEIGHT, WIDTH, easeOut, ramp, smooth} from '../timeline.ts';
 import {briefGlitch} from '../mission/brief.ts';
@@ -19,7 +19,6 @@ import {heightOf, reliefAt} from './relief.ts';
 import type {Network, Shibuya} from './scene.ts';
 
 const comma = (n: number, d = 0) => n.toLocaleString('en-US', {minimumFractionDigits: d, maximumFractionDigits: d});
-const Plate = ({pad: p = '-10px -16px -14px'}: {pad?: string}) => <div style={{position: 'absolute', inset: p, background: 'rgba(2,5,10,0.66)', zIndex: -1}} />;
 
 /** Stations of the line that are named on the way: place, and metres along the track. */
 const STOPS = ([['SHIBUYA', LAT, LON], ['MUSASHI-KOSUGI', 35.5766, 139.6596], ['YOKOHAMA', 35.4657, 139.6223], ['OFUNA', 35.3535, 139.5312], ['FUJISAWA', 35.3386, 139.4873], ['TSUJIDO', 35.33685, 139.44706]] as const).map(([en, la, lo]) => {
@@ -28,37 +27,22 @@ const STOPS = ([['SHIBUYA', LAT, LON], ['MUSASHI-KOSUGI', 35.5766, 139.6596], ['
 	return {en, p, s};
 });
 const Way = ({T}: {T: number}) => {
-	const s = wentAt(T), left = (line.m / 1000) * (1 - s / TOTAL), W = 420;
+	const s = wentAt(T), left = (line.m / 1000) * (1 - s / TOTAL), next = STOPS.findIndex((q) => s < q.s - 300);
 	return (
-		<Abs style={{right: EDGE, top: 168, width: W, isolation: 'isolate', opacity: blinkIn(T, M.travel + 0.25) * (1 - ramp(T, M.arrive - 0.25, M.arrive))}}>
-			<Plate />
-			<div style={{fontFamily: COND, fontWeight: 500, fontSize: 24, lineHeight: '36px', borderBottom: `1px solid ${HAIR}`, marginBottom: 8}}>SHIBUYA → TSUJIDO STATION</div>
-			<div style={{fontFamily: MONO, fontWeight: 500, fontSize: 64, lineHeight: '74px', textAlign: 'right'}}><span style={{fontFamily: COND, fontSize: 24, color: DIM, marginRight: 14}}>REMAINING</span>{left.toFixed(1)}<span style={{fontSize: 28, color: DIM}}> km</span></div>
-			<div style={{position: 'relative', height: 3, background: HAIR, margin: '12px 0 14px'}}><div style={{width: (W * s) / TOTAL, height: 3, background: HOT}} />{STOPS.map((q) => <span key={q.en} style={{position: 'absolute', left: (q.s / TOTAL) * W - 5, top: -4, width: 11, height: 11, borderRadius: 6, background: s >= q.s - 300 ? HOT : '#5c6b80'}} />)}</div>
-			{STOPS.map((q) => <div key={q.en} style={{display: 'flex', alignItems: 'baseline', lineHeight: '36px', color: s >= q.s - 300 ? INK : DIM, opacity: s >= q.s - 300 ? 1 : 0.55, whiteSpace: 'nowrap'}}><span style={{fontFamily: COND, fontWeight: 500, fontSize: 24, letterSpacing: '0.04em', width: 310}}>{q.en}</span><span style={{fontFamily: MONO, fontWeight: 500, fontSize: 21, width: 110, textAlign: 'right'}}>{((line.m * q.s) / TOTAL / 1000).toFixed(1)} km</span></div>)}
-		</Abs>
+		<Table title="SHIBUYA - TSUJIDO" side={<span style={{color: ORANGE}}>{left.toFixed(1)} KM</span>} width={360} opacity={blinkIn(T, M.travel + 0.25) * (1 - ramp(T, M.arrive - 0.25, M.arrive))}>
+			{STOPS.map((q, i) => { const past = s >= q.s - 300; return <Row key={q.en} hot={i === next} dim={past} cells={[[q.en, 190], [`${((line.m * q.s) / TOTAL / 1000).toFixed(1)} KM`, 90], [past ? 'CLEAR' : i === next ? 'TRACK' : 'PEND', 0]]} />; })}
+		</Table>
 	);
 };
 
 /** The search along the tracks, and what it has found. */
 const Search = ({T, net}: {T: number; net: Network}) => {
-	const f = approachState(T).front, n = net.stations.filter((q) => q[2] <= f).length, found = T >= M.found, done = T >= M.take, W = 520;
+	const f = approachState(T).front, n = net.stations.filter((q) => q[2] <= f).length, found = T >= M.found, done = T >= M.take;
 	return (
-		<Abs style={{right: EDGE, top: 168, width: W, isolation: 'isolate', opacity: blinkIn(T, M.search - 0.1) * (1 - ramp(T, M.travel - 0.1, M.travel + 0.2))}}>
-			<Plate />
-			<div style={{display: 'flex', justifyContent: 'space-between', fontFamily: COND, fontWeight: 500, fontSize: 24, lineHeight: '36px', borderBottom: `1px solid ${HAIR}`, marginBottom: 8}}><span>ROUTE SEARCH / FROM SHIBUYA</span><span style={{color: HOT, opacity: found || Math.floor(T * 6) % 2 ? 1 : 0.35}}>{done ? 'IDENTIFIED' : found ? '3 CANDIDATES' : 'SEARCHING'}</span></div>
-			<div style={{display: 'flex', alignItems: 'baseline', whiteSpace: 'nowrap', lineHeight: '58px'}}><span style={{fontFamily: COND, fontSize: 22, color: DIM, width: 120}}>STATIONS</span><span style={{fontFamily: MONO, fontWeight: 500, fontSize: 46, width: 150, textAlign: 'right'}}>{comma(n)}</span><span style={{fontFamily: MONO, fontWeight: 500, fontSize: 26, color: DIM, width: 250, textAlign: 'right'}}>{(Math.max(0, f) / 1000).toFixed(1)} KM OUT</span></div>
-			{found ? net.routes.map((r, i) => {
-				const k = easeOut(candidate(T, i)), hot = done && i === 0;
-				return (
-					<div key={r.jp} style={{marginTop: 8, opacity: k === 0 ? 0 : done && i ? 0.42 : 1, color: hot ? HOT : INK, whiteSpace: 'nowrap'}}>
-						<div style={{display: 'flex', alignItems: 'baseline', fontFamily: COND, fontWeight: 500, fontSize: 22, lineHeight: '32px'}}><span style={{width: 278}}>{english(r.jp)}</span><span style={{width: 122, fontSize: 19, color: hot ? HOT : DIM}}>{english(r.change)}</span><span style={{width: 120, textAlign: 'right', fontFamily: MONO, fontSize: 23}}>{((r.m * k) / 1000).toFixed(1)} km</span></div>
-						<div style={{height: 5, background: 'rgba(176,199,230,0.13)'}}><div style={{height: 5, width: `${(100 * r.m * k) / 60000}%`, background: hot ? HOT : INK}} /></div>
-					</div>
-				);
-			}) : null}
-			{found ? <div style={{height: 46, marginTop: 14}}>{done ? <span style={{display: 'inline-block', background: HOT, color: '#0a0704', fontFamily: COND, fontWeight: 500, fontSize: 24, lineHeight: '40px', padding: '0 14px', textShadow: 'none', opacity: blinkIn(T, M.take)}}>RECORD MATCH / SHONAN-SHINJUKU LINE</span> : null}</div> : null}
-		</Abs>
+		<Table title="ROUTE SEARCH" side={<span style={{color: ORANGE, opacity: found || Math.floor(T * 6) % 2 ? 1 : 0.4}}>{done ? 'MATCH' : found ? '3 FOUND' : 'SCAN'}</span>} width={400} opacity={blinkIn(T, M.search - 0.1) * (1 - ramp(T, M.travel - 0.1, M.travel + 0.2))}>
+			<Row cells={[[`STATIONS ${comma(n)}`, 200], [`${(Math.max(0, f) / 1000).toFixed(1)} KM OUT`, 0]]} />
+			{net.routes.map((r, i) => { const k = easeOut(candidate(T, i)), hot = done && i === 0; return <Row key={r.jp} hot={hot} dim={done && !hot} show={k === 0 ? 0 : 1} cells={[[english(r.jp).replace(' LINE', ''), 215], [`${((r.m * k) / 1000).toFixed(1)} KM`, 90], [hot ? 'MATCH' : done ? 'CLEAR' : 'PEND', 0]]} />; })}
+		</Table>
 	);
 };
 /** Names on the map of the railways. */
@@ -76,17 +60,17 @@ export const ApproachHud = ({data, net, site}: {data: Shibuya; net: Network; sit
 	const post = CAMS[postAt(T)]?.name, name = fly ? (post ?? 'TRANSIT') : down ? (T >= M.past ? 'RECORD ANALYSIS' : 'LIVE CHECK') : T >= M.search ? 'ROUTE SEARCH' : T >= M.rise ? 'NETWORK VIEW' : 'CITY ASSEMBLY', at = fly ? (post ? POSTS[postAt(T)] : M.travel) : down ? (T >= M.past ? M.past : M.cross) : T >= M.search ? M.search : T >= M.rise ? M.rise : M.city;
 	return (
 		<div style={{position: 'absolute', inset: 0, transform: `translateX(${g > 0.05 ? Math.sin(frame * 91.7) * g * 14 : 0}px)`, color: INK, fontVariantNumeric: 'tabular-nums', textShadow: '0 0 6px rgba(0,0,0,0.9), 0 0 2px rgba(0,0,0,0.9)', isolation: 'isolate'}}>
-			<Chrome t={T} frame={frame} site={site} shot={T < M.cross ? 1 : down ? 2 : fly ? 4 : 3} name={name} nameAt={at} hdg={(Math.atan2(dir.x, -dir.z) * 180) / Math.PI} rows={rows} vis={vis} cross={false} />
+			<Notes.Provider value={down && T >= M.past ? ['ARCHIVE'] : []}><Chrome t={T} frame={frame} site={site} shot={T < M.cross ? 1 : down ? 2 : fly ? 4 : 3} name={name} nameAt={at} hdg={(Math.atan2(dir.x, -dir.z) * 180) / Math.PI} rows={rows} vis={vis} cross={false} /></Notes.Provider>
 			{down ? <CrossingHud T={T} project={project} /> : null}
 			{T >= M.search - 0.1 && T < M.travel + 0.2 ? <Search T={T} net={net} /> : null}
-			{T >= M.net && T < M.travel + 0.3 ? TOWNS.map((q) => { const p = project(...q.p), on = ramp(T, M.net + 0.9, M.net + 1.4) * (1 - ramp(T, M.travel, M.travel + 0.3)), clear = p.x > 80 && p.x < (T >= M.search - 0.2 ? WIDTH - 640 : WIDTH - 80) && p.y > 110 && p.y < HEIGHT - 90; return clear ? <div key={q.jp} style={{position: 'absolute', left: p.x + 10, top: p.y - 30, fontFamily: COND, fontWeight: 500, fontSize: 20, lineHeight: '26px', color: INK, textShadow: '0 0 5px #000, 0 0 5px #000, 0 0 3px #000', opacity: on}}>{q.jp}</div> : null; }) : null}
+			{T >= M.net && T < M.travel + 0.3 ? TOWNS.map((q) => { const p = project(...q.p), on = ramp(T, M.net + 0.9, M.net + 1.4) * (1 - ramp(T, M.travel, M.travel + 0.3)), clear = p.x > 80 && p.x < WIDTH - 440 && p.y > 110 && p.y < HEIGHT - 90 && !(p.x < 520 && p.y > 760); return clear ? <div key={q.jp} style={{position: 'absolute', left: p.x + 10, top: p.y - 30, fontFamily: DATA, fontWeight: 500, fontSize: 15, lineHeight: '22px', color: GREY, textShadow: '0 0 5px #000, 0 0 5px #000, 0 0 3px #000', opacity: on}}>{q.jp}</div> : null; }) : null}
 			{fly && T < M.arrive ? <Way T={T} /> : null}
 			<div style={{position: 'absolute', inset: 0}}>
 				<Callout t={T} at={M.done + 0.1} until={M.cross - 0.05} p={project(-70, 0, -110)} dx={400} dy={60} jp="SHIBUYA CROSSING" en="LAST KNOWN POSITION" hot />
 				<Callout t={T} at={M.done + 0.35} until={M.cross - 0.05} p={project(tall.p[0], tall.h + heightOf(data.relief)(tall.p[0], tall.p[1]) * reliefAt(T), tall.p[1])} dx={230} dy={80} jp="SCRAMBLE SQUARE" en={`H ${tall.h.toFixed(0)} m`} hot={T < M.solid + 1.3} />
 				<Callout t={T} at={M.net + 0.1} until={M.travel - 0.1} p={project(0, 0, 0)} dx={-110} dy={-150} jp="SHIBUYA" en="FROM" hot={T >= M.take} />
 				<Callout t={T} at={M.search + 0.1} until={M.travel - 0.1} p={project(...spot(35.33685, 139.44706))} dx={110} dy={130} jp="TSUJIDO STATION" en="TO" hot={T >= M.found} />
-				{fly ? STOPS.slice(1).map((q, i) => ({q, i, p: project(...((current === 'D' ? straight(q.s) : q.p).toArray() as [number, number, number]))})).filter(({p}) => (!current || (current === 'D' && T > M.travel + 1)) && ( p.x < WIDTH - EDGE - 460 || p.y > 660)).map(({q, i, p}) => <Callout key={q.en} t={T} at={i === 4 ? M.arrive - 1.5 : timeAt(q.s) - 0.15} until={M.arrive - 0.1} p={p} dx={-170} dy={i === 4 ? 130 : -110} jp={q.en} en={`${(q.s / 1000).toFixed(1)} KM`} hot={i === 4} />) : null}
+				{fly ? STOPS.slice(1).map((q, i) => ({q, i, p: project(...((current === 'D' ? straight(q.s) : q.p).toArray() as [number, number, number]))})).filter(({p}) => (!current || (current === 'D' && T > M.travel + 1)) && ( p.x < WIDTH - EDGE - 460 && !(p.x < 700 && p.y > 700))).map(({q, i, p}) => <Callout key={q.en} t={T} at={i === 4 ? M.arrive - 1.5 : timeAt(q.s) - 0.15} until={M.arrive - 0.1} p={p} dx={-170} dy={i === 4 ? 130 : -110} jp={q.en} en={`${(q.s / 1000).toFixed(1)} KM`} hot={i === 4} />) : null}
 			</div>
 		</div>
 	);

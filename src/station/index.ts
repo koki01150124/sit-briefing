@@ -30,8 +30,8 @@ export class Station {
 		// same light as the ride at the end, so the change of model is not seen
 		const out = ramp(T, M.ride - 1.2, M.ride - 0.1);
 		u.uFog.value = 1 / 60 + (1 / 900 - 1 / 60) * out ** 2; u.uLine.value = 0.6 + 0.4 * out; u.uGain.value = 1.35 - 0.1 * out; u.uClimb.value = 1;
-		const p = P(-58, 0, 0), k = ramp(T, M.station + 0.1, M.station + 2.6);
-		u.uScan.value[0].set(p.x, p.z, k > 0 && k < 1 ? 95 * k : -1, k > 0 && k < 1 ? 0.38 * (1 - k ** 3) : 0); u.uScan.value[1].set(0, 0, -1, 0);
+		const p = P(-58, 0, 0), d = T - M.station - 0.1; // the wave gets away from the camera and is never cut off
+		u.uScan.value[0].set(p.x, p.z, d > 0 ? 38 * d + 30 * d ** 2.5 : -1, d > 0 ? 0.38 : 0); u.uScan.value[1].set(0, 0, -1, 0);
 	}
 	rush(T: number) { return Math.min(0.3, Math.max(0, speed(T) - 14) / 60); }
 }

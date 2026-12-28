@@ -43,6 +43,9 @@ void main(){
   gl_FragColor = vec4(col*uGain*uRoom, 1.0);
 }`;
 
+/** The same with other parts lit, each u0, u1, v0, v1. */
+export const floorOf = (parts: number[][]) => floorFrag.split('\n').map((l) => (l.startsWith('  float lab = ') ? `  float d = -1.0; ${parts.map((p) => { const [a, b, c, e] = p.map((v) => v.toFixed(3)); return `d = max(d, min(min(vUvm.x-(${a}), (${b})-vUvm.x), min(vUvm.y-(${c}), (${e})-vUvm.y)));`; }).join(' ')} float lab = step(0.0, d);` : l.startsWith('  float d = min(min(') ? '' : l)).join('\n');
+
 export const peopleVert = common + /* glsl */ `
 attribute vec2 aS; uniform vec2 uRes; uniform float uPx, uBody, uLock, uHeat, uGather; uniform float uSeen[7]; varying vec3 vC;
 void main(){

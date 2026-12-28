@@ -4,21 +4,21 @@
  */
 import * as THREE from 'three';
 import {common} from '../scene/shaders.ts';
-import {P} from '../search/room.ts';
+import {seat} from './lab.ts';
 import {PACE} from './timeline.ts';
 
 /** Metres. The hinge is at the far side from him, on the high table (top at 1.01). */
 const U = 9.3, HINGE = 9.158, TABLE = 1.01, HW = 0.157, DEPTH = 0.222, BASE = 0.011, FOOT = 0.002, LID = 0.212, THICK = 0.0045, LEAN = (19 * Math.PI) / 180, ROUND = 0.0095;
 const SW = 0.1505, SH = 0.094, UP = 0.0028; // half size of the screen and how far it sits above the middle of the lid
 const c = Math.cos(LEAN), s = Math.sin(LEAN), DECK = TABLE + FOOT + BASE, FOLD = DECK + 0.002;
-/** x to his right, y up the lid from its middle, z out of the screen. He looks south, so his right is west. */
-const lid = (x: number, y: number, z = 0) => { const h = y + LID / 2; return P(U - x, FOLD + h * c + z * s, HINGE + h * s - z * c); };
+/** x to his right, y up the lid from its middle, z out of the screen. As in the older room, where he looks south and his right is west (lab.ts turns it). */
+const lid = (x: number, y: number, z = 0) => { const h = y + LID / 2; return seat(U - x, FOLD + h * c + z * s, HINGE + h * s - z * c); };
 /** x to his right, y towards the hinge from the middle of the base, z height above the table. */
-const base = (x: number, y: number, z: number) => P(U - x, TABLE + z, HINGE - DEPTH / 2 + y);
+const base = (x: number, y: number, z: number) => seat(U - x, TABLE + z, HINGE - DEPTH / 2 + y);
 /** The page on the screen in its own pixels, and where the mark of Claude at work stands on it: that is where the camera goes in. */
 const PW = 900, PH = 562.5, MARK = [302, 418], TOP = 281, ROW = 34, END = 388;
 const AIM = [(MARK[0] / PW * 2 - 1) * SW, UP + (1 - MARK[1] / PH * 2) * SH];
-export const SCREEN = lid(AIM[0], AIM[1]);
+export const glass = () => lid(AIM[0], AIM[1]);
 /** The point `d` metres in front of it. */
 export const before = (d: number) => lid(AIM[0], AIM[1], d);
 
@@ -60,12 +60,12 @@ const canvas = (w: number, h: number) => { const e = document.createElement('can
 const texture = (e: HTMLCanvasElement) => { const t = new THREE.CanvasTexture(e); t.anisotropy = 16; return t; };
 /**
  * Claude Code at claude.ai/code in dark mode, joined to the session on this computer by Remote Control. `frames` = length of the film as it is shown.
- * Laid out after the real page: sessions on the left, a laptop beside the title, the request in a bubble, the mark of Claude at work under the answers, the prompt box with the model below.
+ * Laid out and worded after the real page in Japanese: sessions on the left, a laptop beside the title, the request in a bubble, the mark of Claude at work under the answers, the prompt box with the model below.
  */
 const screen = (frames: number) => {
 	const e = canvas(2048, 1280), g = e.getContext('2d')!, INK = '#f3f1ea', DIM = '#a3a099', FAINT = '#77746d', LINE = '#3b3a37', ORANGE = '#e07a55';
 	g.scale(2048 / PW, 1280 / PH); g.textBaseline = 'middle'; g.lineCap = g.lineJoin = 'round';
-	const put = (t: string, x: number, y: number, px = 14, col = INK, w = 400, al: CanvasTextAlign = 'left', font = '"Inter"') => { g.font = `${w} ${px}px ${font}, sans-serif`; g.fillStyle = col; g.textAlign = al; g.fillText(t, x, y); return g.measureText(t).width; };
+	const put = (t: string, x: number, y: number, px = 14, col = INK, w = 400, al: CanvasTextAlign = 'left', font = '"Inter"') => { g.font = `${w} ${px}px ${font}, "IBM Plex Sans JP", sans-serif`; g.fillStyle = col; g.textAlign = al; g.fillText(t, x, y); return g.measureText(t).width; };
 	const box = (x: number, y: number, w: number, h: number, r: number, fill?: string, line?: string) => { g.beginPath(); g.roundRect(x, y, w, h, r); if (fill) { g.fillStyle = fill; g.fill(); } if (line) { g.strokeStyle = line; g.lineWidth = 1; g.stroke(); } };
 	const draw = (d: string, x: number, y: number, col = DIM, k = 1) => { g.save(); g.translate(x, y); g.scale(k, k); g.strokeStyle = col; g.lineWidth = 1.3 / k; g.stroke(new Path2D(d)); g.restore(); }; // round the point x, y
 	const laptop = 'M-5 -4H5V3H-5ZM-7 5H7', plus = 'M-5 0H5M0 -5V5', down = 'M-4 -2L0 2L4 -2', right = 'M-2 -4L2 0L-2 4', dots = 'M0 -5V-4.9M0 0V0.1M0 5V5.1';
@@ -74,27 +74,27 @@ const screen = (frames: number) => {
 	box(6, 6, 200, PH - 12, 9, '#262523', '#33322f');
 	put('Claude Code', 18, 27, 17, INK, 500, 'left', '"Source Serif 4"');
 	draw('M-6 -5H6V5H-6ZM-2 -5V5', 170, 27); draw('M3 0A4 4 0 1 1 -5 0A4 4 0 1 1 3 0M2 3L6 7', 191, 26);
-	([[plus, 'New session'], ['M-5 1H-1V5H-5ZM1 1H5V5H1ZM0 -6L3 -2H-3Z', 'Artifacts'], ['M-6 -3H6V5H-6ZM-2 -3V-5H2V-3M-6 1H6', 'Customize'], [down, 'More']] as const).forEach(([d, t], i) => { draw(d, 25, 63 + i * 25); put(t, 40, 63.5 + i * 25, 13, i === 3 ? DIM : INK); });
-	put('Recents', 18, 178, 11.5, FAINT);
+	([[plus, '新規セッション'], ['M-5 1H-1V5H-5ZM1 1H5V5H1ZM0 -6L3 -2H-3Z', 'アーティファクト'], ['M-6 -3H6V5H-6ZM-2 -3V-5H2V-3M-6 1H6', 'カスタマイズ'], [down, 'もっと見る']] as const).forEach(([d, t], i) => { draw(d, 25, 63 + i * 25); put(t, 40, 63.5 + i * 25, 13, i === 3 ? DIM : INK); });
+	put('最近の項目', 18, 178, 11.5, FAINT);
 	box(12, 191, 188, 27, 6, '#383633');
-	['Make a film finding me', 'Scan Shibuya crossing', 'Trace the rail network', 'Walk to the campus'].forEach((t, i) => { const y = 204.5 + i * 28; put(t, 40, y + 0.5, 12.5, i ? DIM : INK, i ? 400 : 500); if (!i) { draw(laptop, 26, y, INK, 0.85); g.fillStyle = '#4fb477'; g.beginPath(); g.arc(32, y + 4.5, 2.6, 0, 7); g.fill(); draw(dots, 191, y, DIM, 0.8); } });
+	['私を探す映像を作って', '渋谷の交差点を走査', '鉄道網で経路を探索', '大学までの足取りを追跡'].forEach((t, i) => { const y = 204.5 + i * 28; put(t, 40, y + 0.5, 12.5, i ? DIM : INK, i ? 400 : 500); if (!i) { draw(laptop, 26, y, INK, 0.85); g.fillStyle = '#4fb477'; g.beginPath(); g.arc(32, y + 4.5, 2.6, 0, 7); g.fill(); draw(dots, 191, y, DIM, 0.8); } });
 	// title
-	draw(laptop, 228, 27, INK); put('Make a film finding me', 243, 27.5, 13.5, INK, 500);
+	draw(laptop, 228, 27, INK); put('私を探す映像を作って', 243, 27.5, 13.5, INK, 500);
 	draw('M-6 -6H6V6H-6ZM-3 -1H3M0 -4V2M-3 4H3', 822, 27); draw('M0 3V-6M-3 -3L0 -6L3 -3M-6 2V6H6V2', 850, 27); draw(dots, 876, 27);
 	// request and answers
-	g.font = '400 16px "Inter", sans-serif'; const w = g.measureText('Make a film finding me').width + 30;
-	box(800 - w, 194, w, 40, 10, '#343330'); put('Make a film finding me', 815 - w, 214.5, 16);
+	g.font = '400 16px "Inter", "IBM Plex Sans JP", sans-serif'; const w = g.measureText('私を探す映像を作って').width + 30;
+	box(800 - w, 194, w, 40, 10, '#343330'); put('私を探す映像を作って', 815 - w, 214.5, 16);
 	const row = (i: number, t: string, col: string) => { const y = TOP - ROW / 2 + i * ROW, n = put(t, 290, y, 16, col); if (i === 1 || i === 2) draw(right, 290 + n + 12, y, FAINT); };
-	row(0, 'I\u2019ll find you, then film it.', INK); row(1, 'Loaded 26,781 buildings', DIM); row(2, `Rendered ${frames.toLocaleString('en-US')} frames`, DIM); row(3, 'Target found: Building 1, 1F', INK);
+	row(0, 'あなたを探し出して、映像にします。', INK); row(1, '建物 26,781 棟を読み込み', DIM); row(2, `${frames.toLocaleString('en-US')} フレームを書き出し`, DIM); row(3, '対象を発見：1号館 1階', INK);
 	// at work
 	g.fillStyle = ORANGE; g.save(); g.translate(MARK[0], MARK[1]);
 	for (let i = 0; i < 12; i++) { const l = [14, 12.6, 13.6, 12.2, 14, 13][i % 6]; g.save(); g.rotate((i / 12) * Math.PI * 2 + [0.05, -0.06, 0.03, -0.02][i % 4]); g.beginPath(); g.moveTo(0, -1.1); g.lineTo(l, -1.55); g.lineTo(l + 0.7, 0); g.lineTo(l, 1.55); g.lineTo(0, 1.1); g.fill(); g.restore(); }
 	g.beginPath(); g.arc(0, 0, 4, 0, 7); g.fill(); g.restore();
 	// prompt box
-	box(290, 462, 510, 46, 11, '#2b2a28', '#4a4844'); put('Type / for commands', 305, 485.5, 15, FAINT); draw('M6 -5V1H-5M-2 -2L-5 1L-2 4', 779, 485, FAINT);
-	put('Accept edits', 296, 529, 13, DIM); draw(plus, 391, 528.5); draw('M-2 -6H2V1H-2ZM-5 0V1A5 4 0 0 0 5 1V0M0 5V7', 415, 527.5, DIM, 0.85); draw(down, 432, 529, DIM, 0.7);
+	box(290, 462, 510, 46, 11, '#2b2a28', '#4a4844'); put('コマンドは / を入力', 305, 485.5, 15, FAINT); draw('M6 -5V1H-5M-2 -2L-5 1L-2 4', 779, 485, FAINT);
+	put('編集を承認', 296, 529, 13, DIM); draw(plus, 380, 528.5); draw('M-2 -6H2V1H-2ZM-5 0V1A5 4 0 0 0 5 1V0M0 5V7', 404, 527.5, DIM, 0.85); draw(down, 421, 529, DIM, 0.7);
 	g.strokeStyle = LINE; g.lineWidth = 2; g.beginPath(); g.arc(790, 528.5, 5.5, 0, 7); g.stroke(); g.strokeStyle = DIM; g.beginPath(); g.arc(790, 528.5, 5.5, -1.57, 0.6); g.stroke();
-	put('High', 774, 529, 14, DIM, 400, 'right'); put('Opus 5.6', 733, 529, 14, INK, 500, 'right');
+	put('高', 774, 529, 14, DIM, 400, 'right'); put('Opus 5.6', 750, 529, 14, INK, 500, 'right');
 	return texture(e);
 };
 /** Keys and touchpad, in millimetres of the base; the hinge is at the top. */
@@ -132,7 +132,7 @@ export class Laptop {
 		face(top, DEPTH / 2, 0); face(under, DEPTH / 2, 2); rim(top, under, DEPTH / 2);
 		face(front, LID / 2, 1); face(back, LID / 2, 2); rim(front, back, LID / 2);
 		// the hinge: a round bar between the two
-		const R = 0.0038, L = HW * 0.8, bar = (w: number, x: number) => P(U - x, FOLD - 0.001 + Math.sin(w) * R, HINGE - 0.001 + Math.cos(w) * R);
+		const R = 0.0038, L = HW * 0.8, bar = (w: number, x: number) => seat(U - x, FOLD - 0.001 + Math.sin(w) * R, HINGE - 0.001 + Math.cos(w) * R);
 		for (let i = 0; i < 10; i++) { const a = (i / 5) * Math.PI, b = ((i + 1) / 5) * Math.PI; for (const [w, x] of [[a, -L], [a, L], [b, L], [a, -L], [b, L], [b, -L]]) put(bar(w, x), 0, 0, [0, 0, 0, 3]); }
 		const g = new THREE.BufferGeometry();
 		g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('aM', new THREE.Float32BufferAttribute(m, 2)); g.setAttribute('aH', new THREE.Float32BufferAttribute(h, 4));

@@ -7,7 +7,7 @@
  */
 import * as THREE from 'three';
 import {common, cityFrag, shadowGlsl} from '../scene/shaders.ts';
-import {frameFrag, streetFrag} from './shaders.ts';
+import {frameFrag, frameVert, streetFrag} from './shaders.ts';
 import {sheetFrag} from './relief.ts';
 import {transferGlsl} from './transfer.ts';
 import {CENTRE} from './crowd.ts';
@@ -130,10 +130,12 @@ export const frameQ = swap(frameFrag, [
   gl_FragColor = vec4(c*mix(0.06,1.0,f)*uTown, al);`],
 ]);
 
-/** E: white, all edges alike; far ones dim, never gone. */
+/** E: grey and a hair wide, all edges alike; far ones dim, never gone. */
+export const frameVertE = swap(frameVert, [['uPx*mix(0.62,1.2,exp(-length(vP-uCam)/420.0))', 'uPx*mix(0.34,0.46,exp(-length(vP-uCam)/420.0))']]);
 export const frameE = swap(frameFrag, [
-	['full = LINE*(0.42*vI + 0.6*vI*vI)','full = vec3(0.80,0.90,1.0)*(1.0-uEmit)*0.72*vI'],
-	['  gl_FragColor = vec4(c*mix(0.06,1.0,f)*uTown, a*mix(dash,1.0,set));', `  float far = 0.16+0.84*exp(-max(length(vP-uCam)-260.0,0.0)/520.0), near1 = clamp(hot,0.0,1.0);
+	['LINE*uPunch*vI*0.8','LINE*uPunch*vI*0.2'],
+	['full = LINE*(0.42*vI + 0.6*vI*vI)','full = vec3(0.80,0.90,1.0)*(1.0-uEmit)*0.18*vI'],
+	['  gl_FragColor = vec4(c*mix(0.06,1.0,f)*uTown, a*mix(dash,1.0,set));', `  float far = 0.34+0.66*exp(-max(length(vP-uCam)-260.0,0.0)/520.0), near1 = clamp(hot,0.0,1.0);
   gl_FragColor = vec4(c*mix(far,1.0,near1)*mix(0.3,1.0,f)*uTown, a*mix(dash,1.0,set));`],
 ]);
 

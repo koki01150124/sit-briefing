@@ -12,7 +12,7 @@ import {M} from './timeline.ts';
 
 /** Which ones get a label, and where it goes. */
 const LABELS: Record<string, [string, number, number]> = {
-	'本館': ['MAIN BLDG', 120, -90], '糸山英太郎記念教育研究総合センター': ['BLDG A', 90, 120], '1号館': ['BLDG 1', 120, -120], '4号館': ['BLDG 4', -110, -50], '9号館': ['BLDG 9', -130, -50], '5号館': ['BLDG 5', 80, 90],
+	'本館': ['MAIN BLDG', 120, -90], '糸山英太郎記念教育研究総合センター': ['BLDG A', 90, 120], '1号館': ['BLDG 1', 120, -120], '4号館': ['BLDG 4', -120, 70], '9号館': ['BLDG 9', -70, -130], '5号館': ['BLDG 5', 110, 60],
 };
 export const SurveyHud = ({data, site}: {data: CityData; site: Site}) => {
 	const frame = useCurrentFrame(), T = frame / FPS, t = T - M.survey;

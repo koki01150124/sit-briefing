@@ -161,7 +161,7 @@ void main(){
   if(uGone>0.0 && fract(dot(vTint,vec3(97.3,57.1,131.7)))<uGone*1.02) discard;
   float r = vL; if(r>uSearch.x) discard; // along the tracks, not across the map
   float a = 1.0-smoothstep(uWide-1.2, uWide, abs(vS)), born = exp(-(uSearch.x-r)/11000.0)*step(uSearch.x,9e6);
-  float on = step(vL,uSearch.y), tip = on*exp(-(uSearch.y-vL)/1500.0);
+  float on = step(vL,uSearch.y), tip = on*exp(-(uSearch.y-vL)/2600.0);
   // every line in its own colour; while the search runs, what it has not reached steps back, and only its front is orange
   float going = clamp(uSearch.y/4000.0,0.0,1.0)*uSearch.w;
   vec3 c = vTint*(uTint*uSearch.z*(1.0-0.55*going*(1.0-on)) + born*0.6 + on*uSearch.w*0.12) + vec3(1.0,0.235,0.035)*on*uSearch.w*2.2*tip;

@@ -17,6 +17,8 @@ import {FPS, HEIGHT, WIDTH, ramp} from '../timeline.ts';
 import {Board} from './Board.tsx';
 import {Log} from './Log.tsx';
 import {Logos} from './Logos.tsx';
+import {type Entry, drawFound, settled} from './Found.ts';
+import {type Ending, drawLost, loadLockup} from './Lost.ts';
 import * as THREE from 'three';
 import {type Photo, photoFiles} from '../approach/photo.ts';
 import type {Quality} from '../approach/quality.ts';
@@ -58,7 +60,7 @@ const loadPhoto = async (): Promise<Photo> => {
 	return {mesh, data, pics: Object.fromEntries(pics)};
 };
 
-type Props = {/** the way from Shibuya to Tsujido, see approach/transit.ts */ transit?: Transit; /** the way from the station to the campus, see walk.ts */ walk?: Walk; /** from the gate to the one who is looked for, see campus.ts */ campus?: Campus; quality?: Quality; ssaa: number; subframes: number; hud: boolean; mode?: number; noise?: boolean};
+type Props = {/** how the logos come, see Found.ts */ entry?: Entry; /** how they go at the very end, see Lost.ts */ ending?: Ending; /** the way from Shibuya to Tsujido, see approach/transit.ts */ transit?: Transit; /** the way from the station to the campus, see walk.ts */ walk?: Walk; /** from the gate to the one who is looked for, see campus.ts */ campus?: Campus; quality?: Quality; ssaa: number; subframes: number; hud: boolean; mode?: number; noise?: boolean};
 /** The film on its own clock (PACE), the sound on that of the screen. `mode` = fixed camera mode and no board, for the pictures on the dossier (see scripts/build-tiles.sh). */
 export const Mission = (props: Props) => {
 	const screen = useCurrentFrame(), way = props.walk ?? CHOSEN, end = props.campus ?? ADOPTED;
@@ -72,27 +74,30 @@ export const Mission = (props: Props) => {
 };
 /** The film is silent for now. The score is still made by scripts/build-score.ts. */
 const SOUND: boolean = false;
-const Film = ({transit = 'AC', walk = CHOSEN, campus = ADOPTED, ssaa, subframes, hud, mode, noise, quality, screen}: Props & {screen: number}) => {
-	const frame = useCurrentFrame(), T = frame / FPS, canvas = useRef<HTMLCanvasElement>(null);
+/** The first picture of the logo card on the screen. */
+const cardFrame = (way: Walk, end: Campus) => { let f = Math.floor((lengthOf(way, end) / PACE) * FPS); while (f > 0 && filmTime(((f - 1) * PACE) / FPS, way, end) >= M.card) f--; return f; };
+const Film = ({entry = 'noise', ending = 'noise', transit = 'AC', walk = CHOSEN, campus = ADOPTED, ssaa, subframes, hud, mode, noise, quality, screen}: Props & {screen: number}) => {
+	const frame = useCurrentFrame(), T = frame / FPS, canvas = useRef<HTMLCanvasElement>(null), lost = useRef<HTMLCanvasElement>(null);
 	setTransit(transit); setWalk(walk); setCampus(campus);
 	const [handle] = useState(() => delayRender('city', {timeoutInMilliseconds: 180000}));
 	const [data, setData] = useState<{d: CityData; routes: Routes; town: Shibuya; net: Network} | null>(null), [engine, setEngine] = useState<CityRenderer | null>(null);
 	useEffect(() => {
 		const get = (f: string) => fetch(staticFile(f)).then((r) => r.json());
 		const pic = (f: string) => new THREE.TextureLoader().loadAsync(staticFile(`earth/${f}.jpg`)).then((t) => [f, t] as const);
-		Promise.all([get(site.data), get('data/routes.json'), get('data/shibuya.json'), get('data/network.json'), Promise.all(FILES.map(pic)), get('data/relief.json'), get('data/street.json'), loadFonts(), quality === 'E' ? loadPhoto() : undefined, transit ? get('data/stops.json') : undefined]).then(([d, routes, bare, net, pics, relief, street, , photo, stops]: [CityData, Routes, Omit<Shibuya, 'relief' | 'street'>, Network, (readonly [string, THREE.Texture])[], Shibuya['relief'], Shibuya['street'], unknown, Photo | undefined, Stops | undefined]) => {
-			const town = {...bare, rails: joined(bare.rails).filter((p) => p.len > 150).map((p) => p.p), relief, street}; // without the ends of tracks that come out of a tunnel for a moment
+		Promise.all([get(site.data), get('data/routes.json'), get('data/shibuya.json'), get('data/network.json'), Promise.all(FILES.map(pic)), get('data/relief.json'), get('data/street.json'), get('data/hall.json'), Promise.all([loadFonts(), ending === 'noise' || entry === 'noise' ? loadLockup() : undefined]), quality === 'E' ? loadPhoto() : undefined, transit ? get('data/stops.json') : undefined]).then(([d, routes, bare, net, pics, relief, street, hall, , photo, stops]: [CityData, Routes, Omit<Shibuya, 'relief' | 'street' | 'hall'>, Network, (readonly [string, THREE.Texture])[], Shibuya['relief'], Shibuya['street'], Shibuya['hall'], unknown, Photo | undefined, Stops | undefined]) => {
+			const town = {...bare, rails: joined(bare.rails).filter((p) => p.len > 150).map((p) => p.p), relief, street, hall}; // without the ends of tracks that come out of a tunnel for a moment
 			const [x, z] = d.named!.find((b) => b.name === '1号館')!.parts[0].p, index = d.buildings.findIndex((b) => b.p[0] === x && b.p[1] === z);
 			if (index < 0) throw new Error('Building 1 not found');
 			setData({d, routes, town, net}); setEngine(new CityRenderer(canvas.current!, d, WIDTH, HEIGHT, {ssaa, subframes, routes, mode, noise, quality, sky: {town, net, stops, photo, pics: Object.fromEntries(pics)}}, site, {index}));
 		}).catch((e) => cancelRender(e));
-	}, [ssaa, subframes, mode, noise, quality, transit, walk]);
-	const card = 12 + ((T - M.card) / (M.total - M.card)) * 3; // the logo card on the campus film's clock, with its own fade to black
+	}, [ssaa, subframes, mode, noise, quality, transit, walk, ending, entry]);
+	const from = entry === 'noise' ? 12.7 : 12, card = from + ((T - M.card) / (M.total - M.card)) * ((ending === 'noise' ? 14.54 : 15) - from), since = screen - cardFrame(walk, campus); // the logo card on the campus film's clock, with its own fade to black (from 14.55 on); it begins with the town in full light when the logos come out of noise
 	useLayoutEffect(() => {
 		if (!engine) return;
 		if (T < M.card) engine.renderMission(frame); else engine.render(card * FPS);
+		if (lost.current) { const g = lost.current.getContext('2d')!; g.clearRect(0, 0, WIDTH, HEIGHT); if (ending === 'noise') drawLost(g, canvas.current!, CREDITS, T, screen); if (entry === 'noise') drawFound(g, canvas.current!, since); }
 		continueRender(handle);
-	}, [engine, frame, handle, T, card]);
+	}, [engine, frame, handle, T, card, screen, since, entry, ending]);
 
 	const t = clock(Math.min(T, M.board - 1e-3)), riding = T >= M.ride && T < M.board && !(T >= M.survey && T < M.land), board = T >= M.board && T < plungeFrom() && !oneTake(T);
 	const film = {frame: screen, rate: riding ? rate(T) : 1, cam: riding ? (T < M.survey ? 5 : 6) : 0};
@@ -117,7 +122,8 @@ const Film = ({transit = 'AC', walk = CHOSEN, campus = ADOPTED, ssaa, subframes,
 				{hud && data && mode === undefined ? <Log /> : null}
 				{hud && data ? <Subtitles lines={NARRATION} len={timing} end={M.card - 0.1} speaker="Claude" /> : null}
 				</div></Tube> : null}
-				{data && T >= M.card ? <Freeze frame={card * FPS}><EndCard credits={CREDITS} /></Freeze> : null}
+				{data && T >= M.card ? <Freeze frame={card * FPS}><EndCard credits={CREDITS} logos={entry === 'noise' ? settled(since) : undefined} /></Freeze> : null}
+				{ending === 'noise' || entry === 'noise' ? <canvas ref={lost} width={WIDTH} height={HEIGHT} style={{position: 'absolute', left: 0, top: 0}} /> : null}
 			</Torn>
 		</AbsoluteFill>
 	);

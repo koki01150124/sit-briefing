@@ -1,24 +1,29 @@
-/** The search log (story.ts): one line at the foot of the picture. */
+/** The search log (story.ts): one line at the foot of the picture, as in the film this one is modelled on: an orange tag, white letters, nothing behind them. It comes and goes in torn slices. */
 import {useCurrentFrame} from 'remotion';
-import {HOT, blinkIn, typed} from '../hud/Hud.tsx';
-import {JP} from '../hud/fonts.ts';
-import {FPS, ramp} from '../timeline.ts';
+import {HEAD, SPOKEN} from '../hud/model.tsx';
+import {FPS} from '../timeline.ts';
 import {LOG} from './story.ts';
 
+const SLICES = 7, TORN = 0.12;
+const chance = (n: number) => { const x = Math.sin(n * 127.1 + 11.7) * 43758.5453; return x - Math.floor(x); };
 export const Log = () => {
 	const T = useCurrentFrame() / FPS, i = LOG.findLastIndex((l) => T >= l.at - 1e-6);
 	if (i < 0) return null;
 	const l = LOG[i], end = Math.min(l.at + (l.len ?? 3), (LOG[i + 1]?.at ?? 999) - 0.04);
 	if (T > end) return null;
-	const text = typed(l.text, T, l.at, 34), done = text.length === l.text.length;
+	const rip = Math.max(1 - (T - l.at) / TORN, 1 - (end - T) / TORN, 0), tick = Math.floor(T * 30);
+	const text = (
+		<div style={{display: 'flex', alignItems: 'baseline', justifyContent: 'center', whiteSpace: 'nowrap', textShadow: '0 0 7px rgba(0,0,0,0.85), 0 0 3px rgba(0,0,0,0.9), 0 1px 14px rgba(0,0,0,0.6)'}}>
+			<span style={{fontFamily: HEAD, fontWeight: 600, fontSize: 28, letterSpacing: '0.12em', color: '#ff9440', marginRight: 17}}>CLAUDE</span>
+			<span style={{fontFamily: SPOKEN, fontWeight: 700, fontSize: 36, lineHeight: '48px', color: '#f3f6fb'}}>{l.text.replace(/　/g, ' ')}</span>
+		</div>
+	);
 	return (
-		<div style={{position: 'absolute', textTransform: 'none', left: 0, right: 0, top: 842, transform: 'scale(0.74)', display: 'flex', justifyContent: 'center', opacity: blinkIn(T, l.at) * (1 - ramp(T, end - 0.1, end))}}>
-			<div style={{position: 'relative', fontFamily: JP, fontWeight: 500, fontSize: 38, lineHeight: '54px', padding: '3px 26px 5px 34px', letterSpacing: '0.04em', whiteSpace: 'nowrap', color: l.hot ? '#ffb27d' : '#f4f8ff', background: 'rgba(2,5,10,0.76)'}}>
-				<span style={{position: 'absolute', left: 0, top: 0, bottom: 0, width: 8, background: HOT}} />
-				{/* the whole line keeps its place while it is typed */}
-				<span style={{visibility: 'hidden'}}>{l.text}</span>
-				<span style={{position: 'absolute', left: 34, top: 3}}>{text}{done ? null : <span style={{display: 'inline-block', width: 16, height: 34, marginLeft: 4, verticalAlign: '-5px', background: HOT}} />}</span>
-			</div>
+		<div style={{position: 'absolute', textTransform: 'none', left: 0, right: 0, top: 962, height: 48}}>
+			{rip === 0 ? text : Array.from({length: SLICES}, (_, n) => {
+				const r = chance(n * 7 + tick * 3 + i), gone = chance(n * 13 + tick * 5 + i) < rip * 0.55;
+				return gone ? null : <div key={n} style={{position: 'absolute', inset: 0, clipPath: `inset(${(n * 100) / SLICES}% 0 ${100 - ((n + 1) * 100) / SLICES}% 0)`, transform: `translateX(${(r - 0.5) * 150 * rip}px)`}}>{text}</div>;
+			})}
 		</div>
 	);
 };

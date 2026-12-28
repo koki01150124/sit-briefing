@@ -10,10 +10,12 @@ export const DOWN = [M.cross, M.cross + 0.5], FIND = [M.hit, M.hit + 0.25];
 /** Out again, over his way to the station. */
 export const OUT = [M.follow];
 /** On the map of the railways while the way is searched. */
-export const MAP = [M.search + 0.5, M.search + 1.5, M.found];
+export const MAP = [M.search + 0.35, M.search + 0.75, M.found];
 /** The lens closing on Building 1 with the beeps of the lock, then the look down into it. */
 export const LENS = [M.acquire + 0.25, M.acquire + 0.5, M.target], LOOK = [M.xray, M.xray + 0.25];
-export const STEPS = [...DOWN, ...FIND, ...OUT, ...MAP, ...LENS, ...LOOK].sort((a, b) => a - b);
+/** From the map of the town down to the station; the last one lands on the platform. */
+export const INTO = [M.dive, M.dive + 0.5, M.dive + 0.95, M.dive + 1.35, M.station];
+export const STEPS = [...DOWN, ...FIND, ...OUT, ...MAP, ...INTO, ...LENS, ...LOOK].sort((a, b) => a - b);
 
 /** More of them, on another way to Tsujido (approach/transit.ts). */
 export const jumps: number[] & {clear?: number} = [];

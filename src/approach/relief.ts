@@ -13,7 +13,7 @@ export const heightOf = (r: Relief) => (x: number, z: number) => {
 	return lerp(lerp(g(i, j), g(i + 1, j), u - i), lerp(g(i, j + 1), g(i + 1, j + 1), u - i), v - j);
 };
 /** How many times its height the land is drawn: it opens out of the flat map, and lies flat again on the crossing, behind the noise of the jump down. */
-export const reliefAt = (T: number) => (T >= M.cross ? 0 : lerp(8.5, 4, smooth(ramp(T, M.frames, M.done))) * smoother(ramp(T, M.streets - 0.1, M.streets + 0.6)));
+export const reliefAt = (T: number) => (T >= M.cross ? 0 : lerp(8.5, 4, smooth(ramp(T, M.frames, M.done))) * smoother(ramp(T, M.streets - 0.1, M.streets + 0.42)));
 
 /** Put in front of a vertex shader that lies on the land. */
 export const liftGlsl = /* glsl */ `

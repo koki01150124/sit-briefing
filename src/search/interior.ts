@@ -4,13 +4,15 @@ import {type buildCity, lineGeometry} from '../scene/city.ts';
 import * as S from '../scene/shaders.ts';
 import {lerp, ramp} from '../timeline.ts';
 import {STOREY, bodyScan, scansAt, searchGlitch, searchPose, seenAt, shells, shotOf} from './director.ts';
-import {PEOPLE, TARGET, buildPeople, buildRoom, storeyLines} from './room.ts';
+import {OUTLINE, PEOPLE, TARGET, type Person, buildPeople, buildRoom, storeyLines} from './room.ts';
 import * as R from './shaders.ts';
 import {CUE} from './timeline.ts';
 
 /** When the room lights up on the ground floor. */
 export const ZONE = CUE.lift + 0.85;
 type Uniforms = Record<string, THREE.IUniform>;
+/** Another ground floor in place of the one of room.ts; `parts` = u0, u1, v0, v1 of what is lit on it. */
+export type Floor = {room: ReturnType<typeof buildRoom>; people: Person[]; outline: number[][]; parts: number[][]};
 /** Building 1 as a separate object: solid for the city shots, opened up for the search. */
 export class Interior {
 	private solid: THREE.Object3D[] = [];
@@ -23,7 +25,9 @@ export class Interior {
 		uBody: {value: -9}, uLock: {value: 0}, uHeat: {value: 0}, uSeen: {value: PEOPLE.map(() => 0)}, uGather: {value: 0},
 	};
 	constructor(b1: ReturnType<typeof buildCity>, private u: Uniforms, mat: (v: string, f: string, o?: THREE.ShaderMaterialParameters) => THREE.ShaderMaterial,
-		add: (o: THREE.Object3D, order: number) => void, cast: (o: THREE.Object3D) => void, laptop = true) {
+		add: (o: THREE.Object3D, order: number) => void, cast: (o: THREE.Object3D) => void, laptop = true, other?: Floor) {
+		const people = other?.people ?? PEOPLE, he = people[people.length - 1]; if (other) this.own.uTarget.value.set(he.u, he.v, 0, 0);
+		const thin = (f: string) => (laptop ? f : S.thin(f)); // the long film has none of its own on the table
 		const lineOpt = {transparent: true, depthWrite: false};
 		const make = (g: THREE.BufferGeometry, v: string, f: string, order: number, extra?: Uniforms, o: THREE.ShaderMaterialParameters = {}, points = false) => {
 			const m = mat(v, f, o);
@@ -31,23 +35,23 @@ export class Interior {
 			const x = points ? new THREE.Points(g, m) : new THREE.Mesh(g, m);
 			add(x, order); return x;
 		};
-		this.solid = [make(b1.geo, S.cityVert, S.cityFrag, 0), make(b1.lines, S.lineVert, S.lineFrag, 3, undefined, lineOpt)];
+		this.solid = [make(b1.geo, S.cityVert, S.cityFrag, 0), make(b1.lines, thin(S.lineVert), thin(S.lineFrag), 3, undefined, lineOpt)];
 		cast(new THREE.Mesh(b1.geo, mat(S.cityVert, S.depthFrag)));
 		[0, 1, 2, 3].forEach((i) => {
 			const cut = new THREE.Vector4(i * STOREY, i === 3 ? 99 : (i + 1) * STOREY, 0, 0), own = {uCut: {value: cut}};
 			const ring = lineGeometry(...storeyLines(i === 3 ? [i * STOREY] : [i * STOREY + 0.02, (i + 1) * STOREY]));
-			this.shell.push({cut, o: [make(b1.geo, R.shellVert, R.shellFrag, 0, own), make(b1.lines, R.shellLineVert, R.shellLineFrag, 3, own, lineOpt), make(ring, R.shellLineVert, R.shellLineFrag, 3, own, lineOpt)]});
+			this.shell.push({cut, o: [make(b1.geo, R.shellVert, R.shellFrag, 0, own), make(b1.lines, thin(R.shellLineVert), thin(R.shellLineFrag), 3, own, lineOpt), make(ring, thin(R.shellLineVert), thin(R.shellLineFrag), 3, own, lineOpt)]});
 		});
-		const r = buildRoom(laptop);
+		const r = other?.room ?? buildRoom(laptop);
 		this.room = [
-			make(r.floor, R.floorVert, R.floorFrag, 0, this.own), make(r.geo, R.roomVert, R.roomFrag, 0, this.own),
+			make(r.floor, R.floorVert, other ? R.floorOf(other.parts) : R.floorFrag, 0, this.own), make(r.geo, R.roomVert, R.roomFrag, 0, this.own),
 			make(lineGeometry(...r.lines), S.lineVert, S.lineFrag, 3, undefined, lineOpt),
-			make(buildPeople(), R.peopleVert, R.peopleFrag, 4, this.own, {transparent: true, depthWrite: false, blending: THREE.AdditiveBlending}, true),
+			make(buildPeople(people), R.peopleVert, R.peopleFrag, 4, this.own, {transparent: true, depthWrite: false, blending: THREE.AdditiveBlending}, true),
 		];
 		// the ground floor drawn over whatever stands in front of it
-		const over = {transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending}, [a, b, m] = storeyLines([0.02, STOREY]), [c, d, n] = r.lines;
+		const over = {transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending}, [a, b, m] = storeyLines([0.02, STOREY], other?.outline ?? OUTLINE), [c, d, n] = r.lines;
 		const all = [[a, c], [b, d], [m, n]].map(([p, q]) => Float32Array.from([...p, ...q])) as [Float32Array, Float32Array, Float32Array];
-		this.under = [make(lineGeometry(...all), S.lineVert, R.underFrag, 8, {uReach: this.reach, uShown: this.shown}, over), make(buildPeople(), R.peopleVert, R.peopleFrag, 9, {...this.own, uSeen: this.warm, uHeat: {value: 1}}, over, true)];
+		this.under = [make(lineGeometry(...all), S.lineVert, R.underFrag, 8, {uReach: this.reach, uShown: this.shown}, over), make(buildPeople(people), R.peopleVert, R.peopleFrag, 9, {...this.own, uSeen: this.warm, uHeat: {value: 1}}, over, true)];
 		this.close();
 	}
 	/** Something more that comes and goes with the room. */

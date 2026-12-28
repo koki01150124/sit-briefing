@@ -39,8 +39,8 @@ export const TARGET = PEOPLE[PEOPLE.length - 1];
 export const doorDist = (p: {u: number; v: number}) => Math.hypot(p.u - DOOR[0], p.v - DOOR[1]);
 
 const H = 1.15; // walls are cut at this height, like a section model
-/** `laptop` false: the table is left free for the one of the long film (mission/laptop.ts). */
-export const buildRoom = (laptop = true) => {
+/** What the floors are built from: boxes with their edges, furniture, letters; `done` makes the geometry over the floor inside `outline`. */
+export const kit = () => {
 	const pos: number[] = [], nor: number[] = [], kind: number[] = [];
 	const la: number[] = [], lb: number[] = [], lm: number[] = [];
 	const line = (a: THREE.Vector3, b: THREE.Vector3, m: number) => { la.push(a.x, a.y, a.z); lb.push(b.x, b.y, b.z); lm.push(0, m); };
@@ -89,7 +89,29 @@ export const buildRoom = (laptop = true) => {
 		box(u, v, 0.06, 0.06, 0.08, 0.64, 0.2); box(u, v, 0.56, 0.05, 0.05, 0.08, 0.2, 0, 0.5); box(u, v, 0.56, 0.05, 0.05, 0.08, 0.2, 0, 2.07);
 	};
 	const stool = (u: number, v: number) => { box(u, v, 0.36, 0.36, 0.64, 0.68, 0.4); for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) box(u + a * 0.15, v + b * 0.15, 0.03, 0.03, 0, 0.64, 0.14); };
-
+	const F: Record<string, number[][]> = {
+		A: [[0, 0, 0.5, 1], [0.5, 1, 1, 0], [0.2, 0.38, 0.8, 0.38]], I: [[0.12, 0, 0.12, 1]], R: [[0, 0, 0, 1], [0, 1, 0.75, 1], [0.75, 1, 0.95, 0.76], [0.95, 0.76, 0.75, 0.52], [0.75, 0.52, 0, 0.52], [0.5, 0.52, 1, 0]],
+		'&': [[1, 0, 0.25, 0.75], [0.25, 0.75, 0.45, 1], [0.45, 1, 0.68, 0.78], [0.68, 0.78, 0.08, 0.3], [0.08, 0.3, 0.35, 0], [0.35, 0, 1, 0.42]], D: [[0, 0, 0, 1], [0, 1, 0.6, 1], [0.6, 1, 1, 0.65], [1, 0.65, 1, 0.35], [1, 0.35, 0.6, 0], [0.6, 0, 0, 0]],
+		C: [[1, 0.85, 0.65, 1], [0.65, 1, 0.3, 1], [0.3, 1, 0, 0.7], [0, 0.7, 0, 0.3], [0, 0.3, 0.3, 0], [0.3, 0, 0.65, 0], [0.65, 0, 1, 0.15]], E: [[0, 0, 0, 1], [0, 1, 0.85, 1], [0, 0.52, 0.75, 0.52], [0, 0, 0.85, 0]], N: [[0, 0, 0, 1], [0, 1, 1, 0], [1, 0, 1, 1]], T: [[0, 1, 1, 1], [0.5, 0, 0.5, 1]],
+	};
+	const letters = (txt: string, h: number, at: (x: number, y: number) => THREE.Vector3) => { let x = 0; for (const ch of txt) { if (F[ch]) for (const [a, b, c, d] of F[ch]) line(at(x + a * h * 0.7, b * h), at(x + c * h * 0.7, d * h), 2.6); x += h * (ch === ' ' ? 0.8 : ch === 'I' ? 0.36 : 0.98); } };
+	const done = (outline: number[][]) => {
+		const geo = new THREE.BufferGeometry();
+		geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pos), 3));
+		geo.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(nor), 3));
+		geo.setAttribute('aK', new THREE.BufferAttribute(new Float32Array(kind), 1));
+		const flat = outline.flat(), fp: number[] = [], fl: number[] = [];
+		for (const i of earcut(flat)) { const u = flat[i * 2], v = flat[i * 2 + 1], p = P(u, 0.02, v); fp.push(p.x, p.y, p.z); fl.push(u, v); }
+		const floor = new THREE.BufferGeometry();
+		floor.setAttribute('position', new THREE.BufferAttribute(new Float32Array(fp), 3));
+		floor.setAttribute('aUv', new THREE.BufferAttribute(new Float32Array(fl), 2));
+		return {geo, floor, lines: [new Float32Array(la), new Float32Array(lb), new Float32Array(lm)] as const};
+	};
+	return {line, prism, box, wall, chair, desk, monitor, highChair, stool, letters, done};
+};
+/** `laptop` false: the table is left free for the one of the long film (mission/laptop.ts). */
+export const buildRoom = (laptop = true) => {
+	const {line, box, wall, chair, desk, highChair, stool, letters, done} = kit();
 	// shell of the whole ground floor
 	const GLASS = [-10.4, -1.6]; // glazed front in the wall between corridor and centre
 	OUTLINE.forEach((a, i) => { const b = OUTLINE[(i + 1) % OUTLINE.length]; wall(a[0], a[1], b[0], b[1], 0.3, H, 1); });
@@ -104,12 +126,7 @@ export const buildRoom = (laptop = true) => {
 	for (const u of GLASS) fr(u, 0.05, u, 2.45, 1.5);
 	for (const u of [-8.9, -4.6]) fr(u, 0.05, u, 2.45, 0.35);
 	// seen from the corridor (looking south) the letters run from east to west
-	const F: Record<string, number[][]> = {
-		A: [[0, 0, 0.5, 1], [0.5, 1, 1, 0], [0.2, 0.38, 0.8, 0.38]], I: [[0.12, 0, 0.12, 1]], R: [[0, 0, 0, 1], [0, 1, 0.75, 1], [0.75, 1, 0.95, 0.76], [0.95, 0.76, 0.75, 0.52], [0.75, 0.52, 0, 0.52], [0.5, 0.52, 1, 0]],
-		'&': [[1, 0, 0.25, 0.75], [0.25, 0.75, 0.45, 1], [0.45, 1, 0.68, 0.78], [0.68, 0.78, 0.08, 0.3], [0.08, 0.3, 0.35, 0], [0.35, 0, 1, 0.42]], D: [[0, 0, 0, 1], [0, 1, 0.6, 1], [0.6, 1, 1, 0.65], [1, 0.65, 1, 0.35], [1, 0.35, 0.6, 0], [0.6, 0, 0, 0]],
-		C: [[1, 0.85, 0.65, 1], [0.65, 1, 0.3, 1], [0.3, 1, 0, 0.7], [0, 0.7, 0, 0.3], [0, 0.3, 0.3, 0], [0.3, 0, 0.65, 0], [0.65, 0, 1, 0.15]], E: [[0, 0, 0, 1], [0, 1, 0.85, 1], [0, 0.52, 0.75, 0.52], [0, 0, 0.85, 0]], N: [[0, 0, 0, 1], [0, 1, 1, 0], [1, 0, 1, 1]], T: [[0, 1, 1, 1], [0.5, 0, 0.5, 1]],
-	};
-	const write = (txt: string, u: number, y: number, h: number) => { let x = 0; for (const ch of txt) { if (F[ch]) for (const [a, b, c, d] of F[ch]) line(P(u - (x + a * h * 0.7), y + b * h, 4.93), P(u - (x + c * h * 0.7), y + d * h, 4.93), 2.6); x += h * (ch === ' ' ? 0.8 : ch === 'I' ? 0.36 : 0.98); } };
+	const write = (txt: string, u: number, y: number, h: number) => letters(txt, h, (x, up) => P(u - x, y + up, 4.93));
 	write('AI R&D', -1.95, 1.62, 0.34); write('CENTER', -1.95, 1.14, 0.34);
 
 	// entrance: posters on the right, blue table on the left, sofas and a shelf further in
@@ -139,30 +156,21 @@ export const buildRoom = (laptop = true) => {
 		for (const a of [-1.45, -0.5, 0.5, 1.45]) { chair(u + a, 12.5, 0); chair(u + a, 14.7, 180); }
 	}
 
-	const geo = new THREE.BufferGeometry();
-	geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pos), 3));
-	geo.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(nor), 3));
-	geo.setAttribute('aK', new THREE.BufferAttribute(new Float32Array(kind), 1));
-	const flat = OUTLINE.flat(), fp: number[] = [], fl: number[] = [];
-	for (const i of earcut(flat)) { const u = flat[i * 2], v = flat[i * 2 + 1], p = P(u, 0.02, v); fp.push(p.x, p.y, p.z); fl.push(u, v); }
-	const floor = new THREE.BufferGeometry();
-	floor.setAttribute('position', new THREE.BufferAttribute(new Float32Array(fp), 3));
-	floor.setAttribute('aUv', new THREE.BufferAttribute(new Float32Array(fl), 2));
-	return {geo, floor, lines: [new Float32Array(la), new Float32Array(lb), new Float32Array(lm)] as const};
+	return done(OUTLINE);
 };
 
 /** Outline of the building at every storey line, for the shells that lift off. */
-export const storeyLines = (ys: number[]) => {
+export const storeyLines = (ys: number[], outline = OUTLINE) => {
 	const a: number[] = [], b: number[] = [], m: number[] = [];
-	for (const y of ys) OUTLINE.forEach((p, i) => { const q = OUTLINE[(i + 1) % OUTLINE.length]; a.push(...P(p[0], y, p[1]).toArray()); b.push(...P(q[0], y, q[1]).toArray()); m.push(0, 0.8); });
+	for (const y of ys) outline.forEach((p, i) => { const q = outline[(i + 1) % outline.length]; a.push(...P(p[0], y, p[1]).toArray()); b.push(...P(q[0], y, q[1]).toArray()); m.push(0, 0.8); });
 	return [new Float32Array(a), new Float32Array(b), new Float32Array(m)] as const;
 };
 
 /** People as point clouds: points scattered on a simple body. */
-export const buildPeople = () => {
+export const buildPeople = (list = PEOPLE) => {
 	const pos: number[] = [], inf: number[] = [];
 	const rnd = mulberry(4711);
-	PEOPLE.forEach((q, id) => {
+	list.forEach((q, id) => {
 		const f = (q.face * Math.PI) / 180, s = Math.sin(f), c = Math.cos(f);
 		// body frame: r = to the right, y = up, d = forward
 		const put = (r: number, y: number, d: number) => { const p = P(q.u + d * s - r * c, y, q.v + d * c + r * s); pos.push(p.x, p.y, p.z); inf.push(rnd(), id); };
