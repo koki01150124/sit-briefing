@@ -16,7 +16,7 @@ import type {Site} from '../sites/types.ts';
 import {FPS, HEIGHT, WIDTH, ramp} from '../timeline.ts';
 import {Board} from './Board.tsx';
 import {Log} from './Log.tsx';
-import {Logos} from './Logos.tsx';
+import {LEAVE, Logos} from './Logos.tsx';
 import {type Entry, drawFound, settled} from './Found.ts';
 import {type Ending, drawLost, loadLockup} from './Lost.ts';
 import * as THREE from 'three';
@@ -35,8 +35,10 @@ import {SelectHud} from './SelectHud.tsx';
 import {SurveyHud} from './SurveyHud.tsx';
 import {SELECT} from './select.ts';
 import {Torn} from './Tear.tsx';
+import {ago} from './record.ts';
 import {M, PACE, clock, rate} from './timeline.ts';
 import type {Stops} from '../approach/run.ts';
+import {type Build, setBuild} from '../approach/place.ts';
 import {type Transit, setTransit} from '../approach/transit.ts';
 import {ADOPTED, type Campus, READ, hunting, oneTake, plungeFrom, setCampus, stage} from './campus.ts';
 import {CampusHud} from './CampusHud.tsx';
@@ -50,9 +52,8 @@ const CREDITS = [
 	'SHIBUYA ELEVATION (EXAGGERATED) AND SHIBUYA–TSUJIDO IMAGERY: GSI TILES (ELEVATION, SEAMLESS PHOTO, LANDSAT 8, GEBCO), PROCESSED',
 	'SHIBUYA PHOTOGRAPHS: PROJECT PLATEAU 2025 (MLIT, JAPAN), GSI TILES (SEAMLESS PHOTO), PROCESSED',
 	'EARTH AT NIGHT: NASA BLACK MARBLE / BLUE MARBLE. RAILWAYS: NATIONAL LAND NUMERICAL INFORMATION, RAILWAY DATA (MLIT, JAPAN), PROCESSED',
-	'PEDESTRIANS, PAST RECORDS, MOVEMENTS, MATCH SCORES AND THE INTERIOR OF BUILDING 1 ARE FICTIONAL',
+	'PEDESTRIANS, PAST RECORDS, MOVEMENTS, TIMES AND THE INTERIOR OF BUILDING 1 ARE FICTIONAL',
 	'TSUJIDO STATION IS RECONSTRUCTED FROM OPENSTREETMAP AND PLATEAU; HEIGHTS AND INTERIOR ARE ESTIMATED',
-	'DEPARTMENTS AND THEIR BUILDINGS: OPEN CAMPUS MATERIAL, AUGUST 2026',
 ];
 const loadPhoto = async (): Promise<Photo> => {
 	const at = (f: string) => staticFile(`photo/${f}`), mesh: Photo['mesh'] = await fetch(at('mesh.json')).then((r) => r.json());
@@ -60,7 +61,7 @@ const loadPhoto = async (): Promise<Photo> => {
 	return {mesh, data, pics: Object.fromEntries(pics)};
 };
 
-type Props = {/** how the logos come, see Found.ts */ entry?: Entry; /** how they go at the very end, see Lost.ts */ ending?: Ending; /** the way from Shibuya to Tsujido, see approach/transit.ts */ transit?: Transit; /** the way from the station to the campus, see walk.ts */ walk?: Walk; /** from the gate to the one who is looked for, see campus.ts */ campus?: Campus; quality?: Quality; ssaa: number; subframes: number; hud: boolean; mode?: number; noise?: boolean};
+type Props = {/** how Shibuya comes about: 'scan' = in the wake of a scan, 'place' = out of nothing, part by part, see approach/place.ts */ build?: Build; /** how the logos come, see Found.ts */ entry?: Entry; /** how they go at the very end, see Lost.ts */ ending?: Ending; /** the way from Shibuya to Tsujido, see approach/transit.ts */ transit?: Transit; /** the way from the station to the campus, see walk.ts */ walk?: Walk; /** from the gate to the one who is looked for, see campus.ts */ campus?: Campus; quality?: Quality; ssaa: number; subframes: number; hud: boolean; mode?: number; noise?: boolean};
 /** The film on its own clock (PACE), the sound on that of the screen. `mode` = fixed camera mode and no board, for the pictures on the dossier (see scripts/build-tiles.sh). */
 export const Mission = (props: Props) => {
 	const screen = useCurrentFrame(), way = props.walk ?? CHOSEN, end = props.campus ?? ADOPTED;
@@ -72,13 +73,13 @@ export const Mission = (props: Props) => {
 		</AbsoluteFill>
 	);
 };
-/** The film is silent for now. The score is still made by scripts/build-score.ts. */
-const SOUND: boolean = false;
+/** Voice and effects, made by scripts/build-sound.ts. */
+const SOUND: boolean = true;
 /** The first picture of the logo card on the screen. */
 const cardFrame = (way: Walk, end: Campus) => { let f = Math.floor((lengthOf(way, end) / PACE) * FPS); while (f > 0 && filmTime(((f - 1) * PACE) / FPS, way, end) >= M.card) f--; return f; };
-const Film = ({entry = 'noise', ending = 'noise', transit = 'AC', walk = CHOSEN, campus = ADOPTED, ssaa, subframes, hud, mode, noise, quality, screen}: Props & {screen: number}) => {
+const Film = ({entry = 'noise', ending = 'fade', transit = 'AC', build = 'place', walk = CHOSEN, campus = ADOPTED, ssaa, subframes, hud, mode, noise, quality, screen}: Props & {screen: number}) => {
 	const frame = useCurrentFrame(), T = frame / FPS, canvas = useRef<HTMLCanvasElement>(null), lost = useRef<HTMLCanvasElement>(null);
-	setTransit(transit); setWalk(walk); setCampus(campus);
+	setBuild(build); setTransit(transit); setWalk(walk); setCampus(campus);
 	const [handle] = useState(() => delayRender('city', {timeoutInMilliseconds: 180000}));
 	const [data, setData] = useState<{d: CityData; routes: Routes; town: Shibuya; net: Network} | null>(null), [engine, setEngine] = useState<CityRenderer | null>(null);
 	useEffect(() => {
@@ -97,16 +98,16 @@ const Film = ({entry = 'noise', ending = 'noise', transit = 'AC', walk = CHOSEN,
 		if (T < M.card) engine.renderMission(frame); else engine.render(card * FPS);
 		if (lost.current) { const g = lost.current.getContext('2d')!; g.clearRect(0, 0, WIDTH, HEIGHT); if (ending === 'noise') drawLost(g, canvas.current!, CREDITS, T, screen); if (entry === 'noise') drawFound(g, canvas.current!, since); }
 		continueRender(handle);
-	}, [engine, frame, handle, T, card, screen, since, entry, ending]);
+	}, [build, engine, frame, handle, T, card, screen, since, entry, ending]);
 
 	const t = clock(Math.min(T, M.board - 1e-3)), riding = T >= M.ride && T < M.board && !(T >= M.survey && T < M.land), board = T >= M.board && T < plungeFrom() && !oneTake(T);
-	const film = {frame: screen, rate: riding ? rate(T) : 1, cam: riding ? (T < M.survey ? 5 : 6) : 0};
+	const film = {ago: ago(T), frame: screen, rate: riding ? rate(T) : 1, cam: riding ? (T < M.survey ? 5 : 6) : 0};
 	return (
 		<AbsoluteFill style={{background: '#000'}}>
 			<Torn on={hud && mode === undefined}>
 				<canvas ref={canvas} width={WIDTH} height={HEIGHT} style={{width: WIDTH, height: HEIGHT, filter: board && hud ? 'brightness(0.22) blur(3px)' : undefined}} />
 				{hud && data && T >= M.city - 0.3 && T < M.card ? <Shade k={0.6} /> : null}
-				{hud && data && mode === undefined && T < M.logoGone ? <Logos /> : null}
+				{hud && data && mode === undefined && T < LEAVE.end ? <Logos /> : null}
 				{hud ? <Tube><div style={{position: 'absolute', inset: 0, textTransform: 'uppercase'}}>
 				{data && T >= M.city - 0.3 && T < M.card ? <Credit text={CREDITS[0]} opacity={0.62 * ramp(T, M.city, M.city + 0.4)} /> : null}
 				{hud && data ? (

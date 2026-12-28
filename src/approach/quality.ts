@@ -41,7 +41,7 @@ float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f); return m
 `;
 /** The crossing lights what stands round it: screens and signs, cool, strongest at the foot of the walls. */
 const square = `
-vec3 square(vec3 p, vec3 n){ vec3 d = vec3(${CENTRE[0].toFixed(1)},11.0,${CENTRE[1].toFixed(1)})-p; float r = length(d); return vec3(0.105,0.128,0.160)*(0.25+0.75*max(dot(n,d/r),0.0))/(1.0+r*r/900.0)*step(${M.cross.toFixed(2)},uTime)*step(uTime,${M.rise.toFixed(2)}); }
+vec3 square(vec3 p, vec3 n){ vec3 d = vec3(${CENTRE[0].toFixed(1)},11.0,${CENTRE[1].toFixed(1)})-p; float r = length(d); return vec3(0.105,0.128,0.160)*(0.25+0.75*max(dot(n,d/r),0.0))/(1.0+r*r/900.0)*smoothstep(${(M.cross - 0.9).toFixed(2)},${(M.cross + 0.2).toFixed(2)},uTime)*step(uTime,${M.rise.toFixed(2)}); }
 `;
 /** Buildings. vP.y - vLift = height over the foot of the building. */
 export const cityQ = common + shadowGlsl + light + square + transferGlsl + /* glsl */ `

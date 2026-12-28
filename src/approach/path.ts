@@ -7,7 +7,8 @@ import {clamp01, easeOut, lerp, ramp, smooth, smoother} from '../timeline.ts';
 import {altitude, frameAt, spot, upAt} from './geo.ts';
 import {CENTRE, checkRing, himAt} from './crowd.ts';
 import {shot, speed} from '../scene/rig.ts';
-import {DOWN, FIND, MAP, stepped, taken} from '../mission/zoom.ts';
+import {ALIVE, placing} from './place.ts';
+import {FIND, MAP, stepped, taken} from '../mission/zoom.ts';
 import line from './line.json' with {type: 'json'};
 
 export type SkyPose = {pos: THREE.Vector3; target: THREE.Vector3; up: THREE.Vector3; fov: number; roll: number};
@@ -32,6 +33,27 @@ const over = (T: number): SkyPose => {
 	return {pos, target: new THREE.Vector3(HUB[0], EYE + 0.3 * up - Math.tan(TURN.pitch(T) * rad) * D, HUB[1]).addScaledVector(side, 0.5 * left), up: new THREE.Vector3(0, 1, 0), fov: 44, roll: 0};
 };
 
+// --- from there down to the crossing, in one flight ---------------------------------------------------------------------------------------
+/** As the model film comes down into its street, but in one breath: off at once as the scan runs out, between the towers, slower and slower, and still just above the ground. `at` = first sight of the move, `land` = it stands (clock of M). */
+export const FLY = {at: M.city + 1.85, land: 6.3};
+/** Way of a burst, 0..1: at full speed after the share `up` of its time, then slower and slower (`p`: how soon). */
+const burst = (up: number, p: number) => { const c = [0], N = 200; for (let i = 1; i <= N; i++) { const u = (i - 0.5) / N; c.push(c[i - 1] + smooth(Math.min(1, u / up)) * (1 - u) ** p); } return (u: number) => { const x = clamp01(u) * N, i = Math.min(N - 1, Math.floor(x)); return lerp(c[i], c[i + 1], x - i) / c[N]; }; };
+const DIVE = burst(0.3, 1.25);
+/** One curve from the tower tops to the crossing, bent by these two points: 16 m clear of every building. */
+const ROOFS = new THREE.Vector3(147, 225, 216), BEND = new THREE.Vector3(19, 104, 33), SQUARE = new THREE.Vector3(CENTRE[0], 1.5, CENTRE[1]);
+const angles = (d: THREE.Vector3) => { const l = d.length(); return [Math.atan2(d.x, d.z) / rad, Math.asin(d.y / l) / rad]; };
+const curve = (a: THREE.Vector3, b: THREE.Vector3, u: number) => a.clone().multiplyScalar((1 - u) ** 3).addScaledVector(ROOFS, 3 * u * (1 - u) ** 2).addScaledVector(BEND, 3 * u * u * (1 - u)).addScaledVector(b, u ** 3);
+/** The point `k` of the way along it, by length: so that the speed is that of the burst alone. */
+const along = (a: THREE.Vector3, b: THREE.Vector3, k: number) => { const N = 80, p = Array.from({length: N + 1}, (_, i) => curve(a, b, i / N)), c = [0]; for (let i = 1; i <= N; i++) c.push(c[i - 1] + p[i].distanceTo(p[i - 1])); const w = k * c[N]; let i = 1; while (i < N && c[i] < w) i++; return curve(a, b, (i - 1 + clamp01((w - c[i - 1]) / (c[i] - c[i - 1]))) / N); };
+/** One dive without a stop; the crossing is drawn into the middle of the picture and stays there. */
+const fly = (T: number): SkyPose => {
+	const a = over(T), b = low(FLY.land), e = ramp(T, FLY.at, FLY.land), k = DIVE(e), pos = along(a.pos, b.pos, k), look = smooth(ramp(e, 0, 0.45));
+	const [y0, p0] = angles(a.pos.clone().sub(a.target)), [y1, p1] = angles(pos.clone().sub(SQUARE)), yaw = lerp(y0, y1, look) * rad, pitch = lerp(p0, p1, look) * rad, c = Math.cos(pitch);
+	return {pos, target: pos.clone().add(new THREE.Vector3(-Math.sin(yaw) * c, -Math.sin(pitch), -Math.cos(yaw) * c).multiplyScalar(lerp(300, 47, k))), up: new THREE.Vector3(0, 1, 0), fov: 44 + 10 * Math.sin(Math.PI * k), roll: -5 * Math.sin(Math.PI * k)};
+};
+/** 1 over the town, 0 for the crossing: what is drawn for the look from above alone is gone while the dive is fastest. */
+export const aloft = (T: number) => 1 - smooth(ramp(T, FLY.at + 0.05, FLY.at + 0.85));
+
 // --- up until all the railways are in view ------------------------------------------------------------------------------------
 /** Direction and height angle in which it starts: those in which he is left behind. */
 const UP = [2, 70], OUT = 430, WIDE = 185e3, CLOSE = 98e3, NET = new THREE.Vector3(...spot(35.55, 139.66)), HALF = new THREE.Vector3(...spot(35.485, 139.58));
@@ -52,12 +74,12 @@ const round = (x: number, y: number, z: number, yaw: number, pitch: number, D: n
 	const c = Math.cos(pitch * rad) * D, target = new THREE.Vector3(x, y, z);
 	return {pos: new THREE.Vector3(x + Math.sin(yaw * rad) * c, y + Math.sin(pitch * rad) * D, z + Math.cos(yaw * rad) * c), target, up: new THREE.Vector3(0, 1, 0), fov, roll};
 };
-/** Now: two jumps down, then a still picture close to the ground, all through the check. The record: one move, up over the crossing and round until it looks straight down on everybody who was there. */
-const OVER = M.past + 0.55, LONG = 2, SWING = shot([[DOWN[1], 22, 0.6], [OVER, -16, -1.5, LONG]]), LEAN = shot([[DOWN[1], 18], [OVER, 80, 0, LONG]]), AWAY = shot([[DOWN[1], km(47), -0.02], [OVER, km(82), 0, LONG]]);
+/** Now: a still picture close to the ground, all through the check. The record: one move, up over the crossing and round until it looks straight down on everybody who was there. */
+const OVER = M.past + 0.55, LONG = 2, SWING = shot([[6, 22, 0.6], [OVER, -16, -1.5, LONG]]), LEAN = shot([[6, 18], [OVER, 80, 0, LONG]]), AWAY = shot([[6, km(47), -0.02], [OVER, km(82), 0, LONG]]);
 /** Him: in the middle of the picture, whatever he does. */
 const HELD_X = shot([[M.hit, -6, 3]]);
 const low = (T: number): SkyPose => {
-	if (T < M.hit) return taken(T, DOWN) < 2 ? round(CENTRE[0], 1.5, CENTRE[1], SWING(DOWN[1]), 20, 150, 44) : round(CENTRE[0], 1.5, CENTRE[1], SWING(T), LEAN(T), Math.exp(AWAY(T)), 44);
+	if (T < M.hit) return round(CENTRE[0], 1.5, CENTRE[1], SWING(T), LEAN(T), Math.exp(AWAY(T)), 44);
 	if (T >= M.follow) return high(T); // one jump out: his way to the station lies in the picture
 	const h = himAt(T);
 	return round(h.x, 1.3, h.z, HELD_X(T), 24, taken(T, FIND) < 2 ? 34 : 17 * Math.exp(-0.02 * (T - FIND[1])), 40);
@@ -101,7 +123,8 @@ export const mix = (a: SkyPose, b: SkyPose, k: number): SkyPose => {
 	return {pos, target: pos.clone().add(new THREE.Vector3(0, 0, -1000).applyQuaternion(q)), up: new THREE.Vector3(0, 1, 0).applyQuaternion(q), fov: lerp(a.fov, b.fov, k), roll: lerp(a.roll, b.roll, k)};
 };
 export const approachPose = (T: number): SkyPose => {
-	if (T < M.cross) return over(T);
+	if (T < FLY.at) return over(T);
+	if (T < FLY.land) return fly(T);
 	if (T < M.rise) return low(T);
 	if (T < M.travel) return high(T);
 	if (T >= M.arrive) return arrive(T);
@@ -138,14 +161,18 @@ export const waveAt = (T: number) => {
 	if (T >= M.sweep && T < M.absent + 0.7) return {way: checkRing(T), glow: 30, k: 1, up: 1};
 	return {way: -1, glow: 1, k: 0, up: 1};
 };
-export const approachState = (T: number) => { const s = stateOf(T); return detour.state ? detour.state(T, s) : s; };
+/** Put down part by part (place.ts): no scan, nothing under it before it comes; the people last. */
+const laid = (T: number, s: ReturnType<typeof stateOf>) => { const life = front(T, ALIVE, 0.4), all = T < M.done ? -200 : 1e6; return {...s, land: 1e6, sent: [1e6, 1e6, 1e6, life], set: [1e6, 1e6, 1e6, life], grid: all, rings: false, rails: T < M.logoOut ? 0 : 1, halls: 1e6, photo: s.photo * smooth(ramp(T, M.done, M.done + 0.4))}; };
+export const approachState = (T: number) => { const s = placing(T) ? laid(T, stateOf(T)) : stateOf(T); return detour.state ? detour.state(T, s) : s; };
 const stateOf = (T: number) => {
 	const fly = ramp(T, M.travel, M.arrive), town = ramp(T, M.rise + 0.6, M.rise + 1.4);
 	return {
 		/** the land: how far its layers are drawn, and how strongly; they step back as the town comes to stand on them */
-		land: front(T, M.streets, 0.5, 2.2), layers: T >= M.cross ? 0 : lerp(1, 0.6, smooth(ramp(T, M.solid, M.done + 0.3))),
+		land: front(T, M.streets, 0.5, 2.2), layers: aloft(T) * lerp(1, 0.6, smooth(ramp(T, M.solid, M.done + 0.3))),
 		/** roads, what stands along them, buildings, traffic: the first scan and the second */
 		sent: [front(T, M.streets, 0.55), front(T, M.things, 0.55), front(T, M.frames, 0.6), front(T, M.life, 0.5)], set: [front(T, M.streets + 0.14 * QUICK, 0.55), front(T, M.things + 0.14 * QUICK, 0.55), front(T, M.solid, 0.58), front(T, M.life + 0.1 * QUICK, 0.5)],
+		/** how far the grid on the ground reaches */
+		grid: front(T, M.streets, 0.55), rings: true,
 		rails: smooth(ramp(T, M.logoOut + 0.05, M.logoGone + 0.1)),
 		/** the stations from the inside: there with the tracks, out from Shibuya to the next ones; gone when the buildings stand over them */
 		hall: T < M.logoOut ? 0 : 1 - smooth(ramp(T, M.solid, M.done + 0.1)), halls: 1900 * ramp(T, M.logoOut + 0.05, M.logoGone + 0.3) ** 1.6,
@@ -156,7 +183,7 @@ const stateOf = (T: number) => {
 		band: band(T), wave: T < M.net ? -1 : T > M.net + 0.7 ? 1e7 : 3.2e5 * ramp(T, M.net, M.net + 0.7) ** 1.7, front: T < M.search ? -1 : FOUND * ramp(T, M.search, M.found) ** 1.15,
 		net: 1 - 0.55 * smooth(ramp(T, M.found, M.found + 0.5)) - 0.2 * smooth(ramp(T, M.take, M.take + 0.5)) - 0.25 * smooth(ramp(T, M.sight - 0.6, M.sight + 0.6)), seek: 1 - 0.8 * ramp(T, M.found, M.found + 0.6),
 		others: T < M.found ? 0 : 1 - ramp(T, M.take, M.take + 0.5),
-		rush: T >= M.city && T < M.cross ? 0.12 * Math.min(1, Math.max(0, -speed(TURN.far, T) - 0.07) * 2) : T >= M.past && T < M.hit ? 0.30 * Math.min(1, speed(LEAN, T) / 55) : T < M.travel ? Math.max(T > M.take + 0.4 ? 0.21 : 0, 0.42 * Math.sin(Math.PI * ramp(T, M.rise, M.rise + 2.5)) ** 1.5) : 0.21 * (1 - ramp(fly, 0.1, 0.3)) + 0.8 * Math.sin(Math.PI * clamp01(fly)) ** 1.6,
+		rush: T >= FLY.at && T < FLY.land + 0.1 ? 0.18 * Math.sin(Math.PI * ramp(T, FLY.at, FLY.land)) : T >= M.city && T < M.cross ? 0.12 * Math.min(1, Math.max(0, -speed(TURN.far, T) - 0.07) * 2) : T >= M.past && T < M.hit ? 0.30 * Math.min(1, speed(LEAN, T) / 55) : T < M.travel ? Math.max(T > M.take + 0.4 ? 0.21 : 0, 0.42 * Math.sin(Math.PI * ramp(T, M.rise, M.rise + 2.5)) ** 1.5) : 0.21 * (1 - ramp(fly, 0.1, 0.3)) + 0.8 * Math.sin(Math.PI * clamp01(fly)) ** 1.6,
 		fade: smooth(ramp(T, 0, 0.7)) * (T >= M.past && T < M.hit ? 0.92 : 1), stars: 0,
 		punch: T >= M.done ? easeOut(1 - ramp(T, M.done, M.done + 0.5), 1) : 0,
 	};

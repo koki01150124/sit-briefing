@@ -10,7 +10,7 @@ import {STEPS} from './zoom.ts';
 
 /** `k` 1 = heavy, less = light; `dir` = the way it runs. */
 export type Tear = {at: number; k: number; dir: 1 | -1; seed: number};
-const CUTS = [M.past, M.rise, M.title, M.map, M.station, M.board, M.end], LAST = M.card + 0.75;
+const CUTS = [M.past, M.rise, M.title, M.station, M.board, M.end], LAST = M.card + 0.75;
 export const TEARS: Tear[] = (() => {
 	const rnd = mulberry(412), list: Tear[] = CUTS.map((at, i) => ({at, k: 1, dir: i % 2 ? -1 : 1, seed: 900 + i}));
 	// the digital zoom brings its own noise: none on top of it

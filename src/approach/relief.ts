@@ -12,7 +12,7 @@ export const heightOf = (r: Relief) => (x: number, z: number) => {
 	const k = (r.n - 1) / r.span, u = Math.min(r.n - 1.001, Math.max(0, (x + r.span / 2) * k)), v = Math.min(r.n - 1.001, Math.max(0, (z + r.span / 2) * k)), i = Math.floor(u), j = Math.floor(v), g = (a: number, b: number) => r.grid[b * r.n + a];
 	return lerp(lerp(g(i, j), g(i + 1, j), u - i), lerp(g(i, j + 1), g(i + 1, j + 1), u - i), v - j);
 };
-/** How many times its height the land is drawn: it opens out of the flat map, and lies flat again on the crossing, behind the noise of the jump down. */
+/** How many times its height the land is drawn: it opens out of the flat map, and lies flat again on the crossing (`aloft` in path.ts). */
 export const reliefAt = (T: number) => (T >= M.cross ? 0 : lerp(8.5, 4, smooth(ramp(T, M.frames, M.done))) * smoother(ramp(T, M.streets - 0.1, M.streets + 0.42)));
 
 /** Put in front of a vertex shader that lies on the land. */

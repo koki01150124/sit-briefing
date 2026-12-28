@@ -19,7 +19,7 @@ import {TILES} from '../src/mission/tiles.ts';
 import {S as SURVEY, reached} from '../src/mission/survey.ts';
 import {M, SWITCH, clock, rate} from '../src/mission/timeline.ts';
 import {JUDGE} from '../src/mission/select.ts';
-import {CLEAR, DOWN, FIND, HOLD, LENS, LOOK, MAP, OUT} from '../src/mission/zoom.ts';
+import {CLEAR, FIND, HOLD, LENS, LOOK, MAP, OUT} from '../src/mission/zoom.ts';
 import {LOG} from '../src/mission/story.ts';
 import {mulberry} from '../src/scene/city.ts';
 import {TEARS} from '../src/mission/tear.ts';
@@ -236,7 +236,7 @@ if (MISSION) {
 		const f = svf('bp', 1.3), L = 0.07 + 0.09 * k; let h = 0;
 		voice(dry, at, L, (t, i) => { if (i % 22 === 0) h = noise(); return (h * 0.7 + f(noise(), 2600 + 2400 * (t / L)) * 0.8) * (Math.floor(t * 90) % 3 === 1 ? 0.25 : 1) * (1 - t / L) ** 0.5; }, 0.06 + 0.14 * k, (t) => dir * (1.6 * t / L - 0.8), 0.1);
 	});
-	[...DOWN, ...FIND, ...OUT, ...MAP, ...LENS, ...LOOK].forEach((at, i) => zoom(at, 0.7, i % 2 ? 0.3 : -0.3));
+	[...FIND, ...OUT, ...MAP, ...LENS, ...LOOK].forEach((at, i) => zoom(at, 0.7, i % 2 ? 0.3 : -0.3));
 	// logos: one soft chord that rises and dies away with them
 	[587.33, 880, 1174.66].forEach((hz, i) => { const a = phasor(), b = phasor(); voice(dry, M.logo + 0.1, 1.9, (t) => (a(hz) + 0.35 * b(hz * 2.003) * Math.exp(-t * 4)) * Math.min(1, t / 0.25) * Math.exp(-t * 2.4), 0.09, (i - 1) * 0.4, 0.8); });
 	// the log: a soft key per line, two notes for a finding

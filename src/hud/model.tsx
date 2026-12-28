@@ -46,7 +46,7 @@ export const Frame = ({clock, shot, frame, name, hdg, rows, vis}: {clock: string
 				<span style={{display: 'inline-block', width: 9, height: 9, background: ORANGE, marginRight: 11, opacity: frame % 30 < 15 ? 0.9 : 0.25}} />HDG {at}{get('PITCH') ? ` PITCH ${get('PITCH')!.replace('°', '')}` : ''}
 			</div>
 			<div style={{position: 'absolute', right: 94, top: 84, textAlign: 'right', opacity: vis(0.3)}}>
-				<div style={{fontFamily: HEAD, fontWeight: 600, fontSize: 23, lineHeight: '26px', letterSpacing: '0.06em', color: GREY, textShadow: SHADOW}}>TIME</div>
+				<div style={{fontFamily: HEAD, fontWeight: 600, fontSize: 23, lineHeight: '26px', letterSpacing: '0.06em', color: clock[0] === '-' ? ORANGE : GREY, textShadow: SHADOW}}>{clock[0] === '-' ? 'RECORD' : 'TIME'}</div>
 				<div style={{...line(35, CLOCK), fontWeight: 600, lineHeight: '40px'}}>{clock}</div>
 				<div style={{...line(15, GREY), lineHeight: '26px'}}>FR {String(frame).padStart(6, '0')} CAM {shot}</div>
 			</div>

@@ -58,7 +58,7 @@ const NEW: Record<string, Entry[]> = {
 	B: [{at: SLOT.B + 0.4, text: '学科棟 5棟を一斉に照合', len: 2.8}],
 	C: [{at: SLOT.C + 0.5, text: '1号館を階ごとに分解', len: 2.4}],
 	D: [], E: [],
-	R: [{at: SLOT.R + 0.7, text: '1号館 1階に反応', hot: true, len: 1.35}, {at: LOCK, text: '対象を捕捉', hot: true, len: 2.4}, {at: DIVE + 2, text: '対象は今、Claude Code でこの映像を作っている', hot: true, len: 1.9}],
+	R: [{at: SLOT.R + 0.01, text: '1号館　1階に、誰かいる', hot: true, len: 2.05}, {at: LOCK, text: '間違いない　この人', hot: true, len: 2.4}, {at: FALLEN - 0.2, text: 'この映像を作ってる最中よ　Claude Code に、任せきりで', hot: true, len: 2.75}],
 };
 const ALL = [...LOG];
 export const setCampus = (id: Campus) => {
@@ -89,7 +89,7 @@ const leadPose = (T: number): Pose => {
 	const p: Pose = {pos: V(c.x, 1.4 + Math.sin(T * 47) * 0.015 * k, c.z), target: V(a.x, 1.7, a.z), fov: lerp(60, 78, smooth(k)), roll: Math.max(-6, Math.min(6, turn * 14)) * k};
 	return blend(blend(GATE, p, smoother(ramp(T, SLOT.A, SLOT.A + 0.8))), COURT, smoother(ramp(T, M.lift - 0.9, M.lift)));
 };
-export type Placed = {x: number; z: number; dx: number; dz: number; s: number; k: number; there: number};
+export type Placed = {x: number; /** floor he walks on, 0 = street */ y?: number; z: number; dx: number; dz: number; s: number; k: number; there: number};
 /** One walks ahead, those behind him fade, those to come are only just there. */
 export const trail = (T: number): Placed[] => {
 	if (!has('A') || T < SLOT.A || T > M.lift + 2.4) return [];

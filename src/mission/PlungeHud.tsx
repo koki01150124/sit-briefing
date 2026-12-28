@@ -13,7 +13,7 @@ import {M} from './timeline.ts';
 
 export const PlungeHud = ({site}: {site: Site}) => {
 	const frame = useCurrentFrame(), T = frame / FPS, pose = plungePose(T), dir = pose.target.clone().sub(pose.pos).normalize(), [la, lo] = latLon(site.lat, site.lon, pose.pos.x, pose.pos.z);
-	const rows: [string, string][] = [['LAT', la], ['LON', lo], ['ALT', `${pose.pos.y.toFixed(2)} m`], ['RANGE', range(T) >= 10 ? `${range(T).toFixed(1)} m` : `${(range(T) * 1000).toFixed(0)} mm`]];
+	const rows: [string, string][] = [['LAT', la], ['LON', lo], ['ALT', `${pose.pos.y.toFixed(2)} m`], ['RANGE', `${range(T).toFixed(range(T) >= 10 ? 1 : 2)} m`]];
 	const cam = useMemo(() => new THREE.PerspectiveCamera(40, WIDTH / HEIGHT, 0.02, 7000), []), take = plungeFrom() < M.end, locked = take && T < FALLEN; applyPose(cam, pose);
 	return (
 		<div style={{position: 'absolute', inset: 0, opacity: 1 - ramp(T, M.card - 1.95, M.card - 1.6), color: INK, fontVariantNumeric: 'tabular-nums', textShadow: '0 0 6px rgba(0,0,0,0.9), 0 0 2px rgba(0,0,0,0.9)'}}>

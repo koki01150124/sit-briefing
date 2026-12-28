@@ -5,6 +5,7 @@ import {ridePose} from '../search/ride.ts';
 import {monotone} from '../search/route.ts';
 import {V} from '../sites/types.ts';
 import {lerp, ramp, smooth} from '../timeline.ts';
+import type {Placed} from '../mission/campus.ts';
 import {M} from '../mission/timeline.ts';
 import st from './station.json' with {type: 'json'};
 
@@ -36,6 +37,10 @@ const LEN = curve.getLength(), lens = curve.getLengths(1200);
 const mark = (n: string) => lens[Math.round((pts.findIndex((p) => p[1] === n) / (pts.length - 1)) * 1200)];
 /** Seconds after M.station. */
 export const AT = {foot: 1.6, top: 2.4, gate: 3.2, corner: 3.7, down: 4.1, out: 4.75, end: M.ride - M.station};
+/** How the station is drawn, seconds after M.station: 0 lines only, 1 what it is made of, 2 as the street outside, so that the way out shows no seam. */
+export const SKINS: [number, number][] = [[-1, 0], [0.62, 1], [1.5, 0], [2.12, 1], [3.02, 0], [3.5, 1], [4.05, 2]];
+/** Before, after, how much of the picture has changed over. */
+export const skin = (T: number): [number, number, number] => { const t = T - M.station; let i = SKINS.findLastIndex((s) => t >= s[0]); i = Math.max(i, 1); return t < SKINS[1][0] ? [0, 0, 1] : [SKINS[i - 1][1], SKINS[i][1], Math.min(1, 0.34 + (t - SKINS[i][0]) / 0.1)]; };
 const dist = monotone([[0, 0], [0.7, 8], [AT.foot, mark('foot')], [AT.top, mark('top')], [AT.gate, mark('gate')], [AT.corner, mark('corner')], [AT.down, mark('down')], [AT.out, mark('out')], [AT.end, LEN]]);
 const on = (s: number) => curve.getPointAt(Math.max(0, Math.min(1, s / LEN)));
 export const walked = (T: number) => dist(T - M.station);
@@ -50,6 +55,18 @@ const look = (t: number) => {
 	const w = 0.75 * (1 - smooth(ramp(t, 0.5, 1.05)));
 	if (w > 0) dir.lerp(NAME_BOARD.clone().sub(pos).normalize(), w).normalize();
 	return {pos, dir: dir.lerp(out, smooth(ramp(t, AT.end - 0.45, AT.end))).normalize()};
+};
+/** How far the wave from the end of the platform has got. */
+export const waved = (T: number) => { const d = T - M.station - 0.1; return d > 0 ? 38 * d + 30 * d ** 2.5 : -1; };
+/** His past images lead through the station as they do along the road after it (walk.ts); the wave brings them out. Through the gate he goes in the middle. Far enough apart, and dim close to the camera, that their passing does not flicker. */
+export const footprints = (T: number): Placed[] => {
+	const c = walked(T), o = P(-58, 0, 0), r = waved(T), g = mark('gate'), list: Placed[] = [];
+	for (let s = 4; s < LEN - 0.5; s += 5.2) {
+		if (s < c - 1 || s > c + 60) continue;
+		const p = on(s), a = on(s - 0.6), b = on(s + 0.6), l = Math.hypot(b.x - a.x, b.z - a.z) || 1, dx = (b.x - a.x) / l, dz = (b.z - a.z) / l, side = 0.55 * smooth(ramp(Math.abs(s - g), 1.5, 5));
+		list.push({x: p.x - dz * side, y: Math.max(0, p.y - E), z: p.z + dx * side, dx, dz, s, k: lerp(0.3, 1.6, smooth(ramp(s - c, 0.8, 5))), there: Math.max(0, Math.min(1, (r - Math.hypot(p.x - o.x, p.z - o.z)) / 5))});
+	}
+	return list.filter((q) => q.there > 0);
 };
 export const stationPose = (T: number): Pose => {
 	const t = Math.max(0, Math.min(AT.end, T - M.station)), {pos, dir} = look(t), k = smooth(ramp(t, AT.end - 0.5, AT.end));

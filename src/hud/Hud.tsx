@@ -189,7 +189,7 @@ const Lock = ({t, project, target}: {t: number; project: (x: number, y: number, 
 
 /** What every shot shares: gradients, corners, title, compass, clock, camera readout, credit. */
 /** Set by a film that runs its scenes on a stretched clock: the real frame, and how fast the inner clock runs. */
-export const FilmClock = createContext<{frame: number; rate: number; cam: number} | null>(null);
+export const FilmClock = createContext<{frame: number; rate: number; cam: number; /** seconds before now, while a record is looked at */ ago?: number} | null>(null);
 const Timecode = ({t, frame}: {t: number; frame: number}) => {
 	const c = useContext(FilmClock), f = c ? c.frame : frame, s = c ? f / FPS : t;
 	return (
@@ -218,8 +218,8 @@ const Native = ({children}: {children: ReactNode}) => (useContext(HudLook) ? nul
 type ChromeProps = {t: number; frame: number; site: Site; shot: number; name: string; nameAt: number; hdg: number; rows: [string, string][]; vis: (at: number) => number; cross: boolean};
 /** The long film has a frame of its own (model.tsx). */
 export const Chrome = (p: ChromeProps) => {
-	const film = useContext(FilmClock), long = useContext(HudLook) !== null, f = film ? film.frame : p.frame, s = film ? f / FPS : p.t;
-	return long ? <Frame clock={`00:${pad(Math.floor(s / 60), 2)}:${pad(s % 60, 2)}`} shot={pad(p.shot + (film?.cam ?? 0), 2)} frame={Math.floor(f)} name={typed(p.name, p.t, p.nameAt, 45)} hdg={p.hdg} rows={p.rows} vis={p.vis} /> : <Plain {...p} />;
+	const film = useContext(FilmClock), long = useContext(HudLook) !== null, f = film ? film.frame : p.frame, s = film ? f / FPS : p.t, w = Math.abs(s - (film?.ago ?? 0)), back = s < (film?.ago ?? 0);
+	return long ? <Frame clock={`${back ? '-' : ''}${pad(w / 3600, 2)}:${pad((w / 60) % 60, 2)}:${pad(w % 60, 2)}`} shot={pad(p.shot + (film?.cam ?? 0), 2)} frame={Math.floor(f)} name={typed(p.name, p.t, p.nameAt, 45)} hdg={p.hdg} rows={p.rows} vis={p.vis} /> : <Plain {...p} />;
 };
 const Plain = ({t, frame, site, shot, name, nameAt, hdg, rows, vis, cross}: ChromeProps) => (
 		<>

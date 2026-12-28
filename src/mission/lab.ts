@@ -46,8 +46,8 @@ export const buildLab = () => {
 	for (const v of [-16.3, -11.2]) box(-17.8, v, 3.4, 0.5, 0.69, 0.73, 0.7); for (const u of [-19.25, -16.35]) box(u, -13.75, 0.5, 4.6, 0.69, 0.73, 0.7);
 	for (const a of [-1.2, -0.4, 0.4, 1.2]) { chair(-17.8 + a, -17, 0); chair(-17.8 + a, -10.45, 180); }
 	for (let i = 0; i < 6; i++) { chair(-20, -15.9 + i * 0.86, 90); chair(-15.6, -15.9 + i * 0.86, 270); }
-	// project space: blue wall to write on, low tables by the windows, high ones behind
-	const SRV = -3.2; box(SEM + 0.18, -12.4, 0.05, 6.2, 0.05, 2, 1, 3);
+	// project space: wall to write on (blue in the real room, grey here: the film keeps to black, white and orange), low tables by the windows, high ones behind
+	const SRV = -3.2; box(SEM + 0.18, -12.4, 0.05, 6.2, 0.05, 2, 1);
 	wall(SRV, N, SRV, -10.2); wall(SRV, -10.2, -1.6, -10.2); wall(-0.7, -10.2, E1, -10.2); wall(SRV, BAR, E1, BAR, 0.3); wall(E1, N, E1, -9.4, 0.2); wall(E1, -8.2, E1, BAR, 0.2);
 	for (const u of [T1, T2]) {
 		box(u, HIGH, 3.7, 0.72, 0.96, 1.01, 0.75); for (const a of [-1.78, 1.78]) for (const b of [-0.3, 0.3]) box(u + a, HIGH + b, 0.04, 0.04, 0, 0.96, 0.2);
@@ -76,7 +76,7 @@ export const buildLab = () => {
 	for (const y of [0.25, 0.62, 0.99, 1.36]) { box(-9, BAR + 0.32, 2.6, 0.3, y, y + 0.03, 0.5); box(-5.4, BAR + 0.32, 3.3, 0.3, y, y + 0.03, 0.5); }
 	for (const y of [0.05, 0.45, 0.85, 1.25, 1.65]) box(-10.4, -6, 0.32, 2.5, y, y + 0.03, 0.5); for (let i = 0; i <= 6; i++) box(-10.4, -7.25 + (i * 2.5) / 6, 0.32, 0.03, 0.05, 1.68, 0.4);
 	for (const [u, v, r] of [[-6.6, -4.2, 0], [-5.6, -3.9, 0.4], [-4.7, -3.4, 0.2]]) box(u, v, 0.95, 0.95, 0.12, 0.42, 0.6, 3, r); for (const [u, v] of [[-7.5, -4.6], [-5.6, -5], [-3.9, -2.9]]) { box(u, v, 0.45, 0.45, 0.6, 0.63, 0.5); box(u, v, 0.05, 0.05, 0, 0.6, 0.2); }
-	box(-4, -1.25, 2.6, 0.75, 0, 0.42, 0.5, 3); box(-6.6, -1.15, 1.5, 0.06, 0.9, 1.8, 0.8, 2);           // blue sofa, screen
+	box(-4, -1.25, 2.6, 0.75, 0, 0.42, 0.5); box(-6.6, -1.15, 1.5, 0.06, 0.9, 1.8, 0.8, 2);           // sofa, screen
 	[-2.9, -1.9, -0.9].forEach((u, i) => { box(u, BAR + 0.8 + i * 0.12, 0.9, 0.05, 0.75, 1.95, 0.8, 1, 0.12); box(u, BAR + 0.8 + i * 0.12, 0.9, 0.055, 0.12, 0.74, 0.8, 3, 0.12); }); // posters
 	// the glass front to the entrance hall: frame, panes, letters, read from the hall
 	const fr = (v0: number, y0: number, v1: number, y1: number, m: number) => line(P(E1, y0, v0), P(E1, y1, v1), m), G0 = -7.1, G1 = -1.1;

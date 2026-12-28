@@ -69,14 +69,14 @@ const figure = (n: number, count: number) => {
 	return {pos: new THREE.BufferAttribute(new Float32Array(pos), 3), nor: new THREE.BufferAttribute(new Float32Array(nor), 3), seed: new THREE.BufferAttribute(new Float32Array(seed), 1)};
 };
 const ghostVert = common + /* glsl */ `
-attribute vec3 aN; attribute float aR; attribute vec4 aAt; attribute vec3 aHow; uniform vec2 uRes; uniform float uPx; uniform vec4 uVeil; varying vec3 vC;
+attribute vec3 aN; attribute float aR; attribute vec4 aAt, aHow; uniform vec2 uRes; uniform float uPx; uniform vec4 uVeil; varying vec3 vC;
 void main(){
   vec3 p = position; float t = floor(uTime*11.0), row = floor(p.y*16.0);
   p.x += (cellHash(vec2(row, t+aHow.z*31.0))-0.5)*0.34*step(0.945, cellHash(vec2(row+40.0, t+aHow.z*17.0)));     // a row out of place now and then
-  float go = 1.0-aHow.y; p.y += go*go*0.7*aR; p.x += go*(aR-0.5)*0.5;
-  vec2 f = aAt.zw, r = vec2(-f.y, f.x); vec3 w = vec3(aAt.x+r.x*p.x+f.x*p.z, p.y, aAt.y+r.y*p.x+f.y*p.z), n = vec3(r.x*aN.x+f.x*aN.z, aN.y, r.y*aN.x+f.y*aN.z);
+  float go = 1.0-min(aHow.y,1.0); p.y += go*go*0.7*aR; p.x += go*(aR-0.5)*0.5;
+  vec2 f = aAt.zw, r = vec2(-f.y, f.x); vec3 w = vec3(aAt.x+r.x*p.x+f.x*p.z, p.y+aHow.w, aAt.y+r.y*p.x+f.y*p.z), n = vec3(r.x*aN.x+f.x*aN.z, aN.y, r.y*aN.x+f.y*aN.z);
   vec4 c = projectionMatrix*viewMatrix*vec4(w,1.0); float v = dot(n, normalize(uCam-w));
-  float there = step(aR, aHow.y*1.02); if(uVeil.w>0.0) there *= step(length(w.xz-uVeil.xy)+w.y+3.0*aR, uVeil.z);
+  float there = step(aR, aHow.y*1.02); if(uVeil.w>0.0 && aHow.y<1.5) there *= step(length(w.xz-uVeil.xy)+w.y+3.0*aR, uVeil.z);
   if(v<-0.05 || there<0.5 || c.w<0.25){ gl_Position = vec4(2.0,2.0,2.0,1.0); return; }
   float ppm = projectionMatrix[1][1]*uRes.y*0.5/c.w, want = 0.0125*ppm, s = clamp(want, uPx*1.1, uPx*4.5);
   float rim = pow(1.0-clamp(v,0.0,1.0), 1.6), key = max(dot(n, normalize(vec3(-0.5,0.7,-0.4))), 0.0);
@@ -107,7 +107,7 @@ export class Walker {
 		const glow = {transparent: true, depthWrite: false, blending: THREE.AdditiveBlending}, gm = mat(ghostVert, ghostFrag, glow);
 		for (let n = 0; n < STEPS; n++) {
 			const f = figure(n, FULL), make = (count: number): Row => {
-				const geo = new THREE.InstancedBufferGeometry(), at = new THREE.InstancedBufferAttribute(new Float32Array(MANY * 4), 4), how = new THREE.InstancedBufferAttribute(new Float32Array(MANY * 3), 3);
+				const geo = new THREE.InstancedBufferGeometry(), at = new THREE.InstancedBufferAttribute(new Float32Array(MANY * 4), 4), how = new THREE.InstancedBufferAttribute(new Float32Array(MANY * 4), 4);
 				geo.setAttribute('position', f.pos); geo.setAttribute('aN', f.nor); geo.setAttribute('aR', f.seed); geo.setAttribute('aAt', at); geo.setAttribute('aHow', how); geo.setDrawRange(0, Math.min(count, f.pos.count)); geo.instanceCount = 0;
 				const o = new THREE.Points(geo, gm); add(o, 4); this.own.push(o); return {geo, at, how, n: 0};
 			};
@@ -141,7 +141,7 @@ export class Walker {
 		const c = this.u.uCam.value as THREE.Vector3;
 		list.forEach((p) => {
 			const g = p, k = ((Math.round((g.s / STRIDE) * STEPS) % STEPS) + STEPS) % STEPS, r = this.rows[k][Math.hypot(p.x - c.x, p.z - c.z) < 22 ? 'near' : 'far']; if (r.n >= MANY) return;
-			r.at.setXYZW(r.n, p.x, p.z, p.dx, p.dz); r.how.setXYZ(r.n, g.k * (r === this.rows[k].far ? 1.5 : 1), g.there, (g.s * 0.37) % 1); r.n++;
+			r.at.setXYZW(r.n, p.x, p.z, p.dx, p.dz); r.how.setXYZW(r.n, g.k * (r === this.rows[k].far ? 1.5 : 1), g.there, (g.s * 0.37) % 1, g.y ?? 0); r.n++;
 		});
 		for (const q of this.rows) for (const r of [q.near, q.far]) { r.geo.instanceCount = r.n; r.at.needsUpdate = r.how.needsUpdate = true; }
 	}

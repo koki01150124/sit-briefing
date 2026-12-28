@@ -28,14 +28,15 @@ import {type Photo, photoAt} from '../approach/photo.ts';
 import {KEY, type Quality, airFrag, aoFrag, aoSoftFrag, grain, stepOf} from '../approach/quality.ts';
 import {Approach, type Network, type Pictures, type Shibuya} from '../approach/scene.ts';
 import {DIVE, DROP_FROM, GAP, PART_FROM, abovePose, entering, oneTake, SLOT, campus, hunt, hunting, leadLight, stage, stagePose, storeys, through, trail} from '../mission/campus.ts';
-import {afterGlow, afterVeil, lengthOf, walk, walkPose, walkState, walking} from '../mission/walk.ts';
+import {firstSteps, FROM, afterGlow, afterVeil, lengthOf, walk, walkPose, walkState, walking} from '../mission/walk.ts';
+import {AT, footprints} from '../station/path.ts';
 import {Walker, veiled} from '../mission/walker.ts';
 import {Road} from '../mission/road.ts';
 import {GROUND, PARTS, PEOPLE, buildLab, real} from '../mission/lab.ts';
 import {altitude} from '../approach/geo.ts';
 import {Run, type Stops} from '../approach/run.ts';
 import {ODAKYU, TOKAIDO, glslOf} from '../approach/linecolours.ts';
-import {approachPose, approachState, homePose} from '../approach/path.ts';
+import {FLY, approachPose, approachState, homePose} from '../approach/path.ts';
 
 const SHADOW = 4096;
 const LINE: Record<number, number> = {1: 0.62, 2: 0.6, 3: 0.5, 4: 0.62, 5: 0.62};
@@ -334,10 +335,11 @@ export class CityRenderer {
 		const T0 = frame / FPS, u = this.u, vis = this.pass.final.uniforms.uVis.value as THREE.Vector3, v = vision(T0);
 		if (this.opt.mode === undefined) vis.set(walking(T0) ? 0 : v.from, walking(T0) ? 0 : v.to, v.k);
 		const z = zoomState(T0, frame); (this.pass.final.uniforms.uStep.value as THREE.Vector3).set(z.line, z.on, z.tick);
-		if (T0 < M.title) { this.renderApproach(frame); return; }
+		if (T0 < M.title) { if ((T0 >= FLY.at && T0 < FLY.land) || (T0 >= M.past && T0 < M.hit)) this.open *= 0.35; this.renderApproach(frame); return; } // the flight down to the crossing and the look at the record are sharp, as in the model film
 		if (T0 >= M.station && T0 < M.ride) {
-			const st = this.station!; this.interior!.close();
-			this.expose(frame, Math.min(M.ride - 1e-3, nextCut(T0)), (T) => { st.open(T, this.cam); this.traffic(T); }, () => this.shadow(rideState(0).shadow), briefGlitch(T0), 1, st.rush(T0));
+			const st = this.station!; this.interior!.close(); this.open *= 0.3; // sharp like the walk that follows, or nothing is seen of what the walls are made of
+			if (walk && T0 >= M.station + AT.down) this.road?.show(FROM, FROM); // the street he comes out on is there already
+			this.expose(frame, Math.min(M.ride - 1e-3, nextCut(T0)), (T) => { st.open(T, this.cam); this.traffic(T); this.walker?.only([...footprints(T), ...firstSteps(T)]); }, () => this.shadow(rideState(0).shadow), briefGlitch(T0), 1, st.rush(T0));
 			return;
 		}
 		this.station?.close(); this.laptop?.show(); this.picks?.show(null); this.xray?.show(null);

@@ -27,7 +27,7 @@ const Choice = ({t, routes}: {t: number; routes: Routes}) => {
 
 export const MissionHud = ({data, site, routes}: {data: CityData; site: Site; routes: Routes}) => {
 	const frame = useCurrentFrame(), t = frame / FPS;
-	const cam = useMemo(() => new THREE.PerspectiveCamera(40, WIDTH / HEIGHT, 1, 7000), []), pose = briefPose(t + 0.2 / FPS);
+	const cam = useMemo(() => new THREE.PerspectiveCamera(40, WIDTH / HEIGHT, 1, 7000), []), pose = briefPose(t < M.map ? Math.min(t + 0.2 / FPS, M.map - 1e-4) : t + 0.2 / FPS); // not into what is left out after M.map
 	applyPose(cam, pose);
 	const project = makeProjector(cam), dir = pose.target.clone().sub(pose.pos).normalize(), [la, lo] = latLon(site.lat, site.lon, pose.pos.x, pose.pos.z);
 	const g = briefGlitch(t), vis = (at: number) => blinkIn(t, at) * (g > 0.5 && Math.floor(frame) % 2 ? 0.55 : 1);

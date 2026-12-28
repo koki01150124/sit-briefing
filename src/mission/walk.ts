@@ -10,7 +10,7 @@ import {ridePose} from '../search/ride.ts';
 import {along, mark, monotone} from '../search/route.ts';
 import {lerp, ramp, smooth, smoother} from '../timeline.ts';
 import {LOG} from './story.ts';
-import {M, STILL, clock, past} from './timeline.ts';
+import {BUILT, M, STILL, clock, past} from './timeline.ts';
 import {type Campus, type Placed, campus, saved, skip} from './campus.ts';
 import {hurried, read} from './tempo.ts';
 import {hops} from './zoom.ts';
@@ -21,7 +21,7 @@ export let walk: Walk = '';
 export const LEN = 6, FROM = M.survey - LEN;
 /** Film time of a moment of the running film: the seconds between the station and FROM are not there. */
 const cutTime = (T: number, id: Walk, to: Campus = '') => { const t = past(T); return skip(id && t >= M.ride - 1e-6 ? t + FROM - M.ride : t, to); };
-const cutLength = (id: Walk, to: Campus = '') => M.total - (STILL.to - STILL.at) - (id ? FROM - M.ride : 0) - saved(to);
+const cutLength = (id: Walk, to: Campus = '') => M.total - (STILL.to - STILL.at) - (BUILT.to - BUILT.at) - (id ? FROM - M.ride : 0) - saved(to);
 const tables = new Map<string, ReturnType<typeof hurried>>();
 const table = (id: Walk, to: Campus) => { const k = `${id}/${to}`; if (!tables.has(k)) tables.set(k, hurried(cutLength(id, to), (f) => cutTime(f, id, to))); return tables.get(k)!; };
 /** The same with the speed of each passage (tempo.ts): what the film shows T seconds after its start. */
@@ -127,8 +127,12 @@ export const ghosts = (T: number): Placed[] => {
 	if (walk !== 'A' && walk !== 'AE') return [];
 	// at the gate the images run together: the last ones come one after the other, and he walks
 	const c = run(t), gone = campus === 'A' ? 0 : ramp(t, LEN - 0.5, LEN - 0.1), now = lerp(END - 26, END + 5, ramp(t, 4.15, LEN - 0.55)), alive = smooth(ramp(t, 4.1, 4.5));
-	return ROW.filter((s) => s > c - 1 && s < c + 120).map((s) => ({...beside(s, 0.55), s, k: lerp(0.5, 1.15, smooth(ramp(s, END - 40, END + 4))) * (walk === 'AE' ? 1.5 : 1) * lerp(1, s > now ? 0 : 0.04 + 1.1 * Math.exp(-(now - s) / 0.6), alive), there: 1 - gone})).filter((g) => g.k > 0.01);
+	return ROW.filter((s) => s > c - 1 && s < c + 120).map((s) => ({...beside(s, 0.55), s, k: lerp(0.5, 1.15, smooth(ramp(s, END - 40, END + 4))) * (walk === 'AE' ? 1.5 : 1) * lerp(1, s > now ? 0 : 0.04 + 1.1 * Math.exp(-(now - s) / 0.6), alive), there: s < NEAR ? 2 : 1 - gone})).filter((g) => g.k > 0.01);
 };
+
+/** The first of them stand on the road already while he comes out of the station, so the row does not break off (there = 2: seen in the dark as well). */
+const NEAR = 16;
+export const firstSteps = (T: number): Placed[] => { const k = ramp(T, M.ride - 1.25, M.ride - 0.75); return walk === 'AE' && k > 0 ? ROW.filter((s) => s < NEAR).map((s) => ({...beside(s, 0.55), s, k: 0.75, there: k < 1 ? k : 2})) : []; };
 
 const SAID = LOG.find((l) => l.at === M.ride + 0.3)!;
 export const setWalk = (id: Walk) => {

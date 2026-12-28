@@ -12,7 +12,7 @@ import {M} from '../mission/timeline.ts';
 import {CrossingHud} from './CrossingHud.tsx';
 import {LAT, LON, altitude, spot, under} from './geo.ts';
 import line from './line.json' with {type: 'json'};
-import {LINE, TOTAL, applySky, approachPose, approachState, candidate, detour, wentAt} from './path.ts';
+import {FLY, LINE, TOTAL, aloft, applySky, approachPose, approachState, candidate, detour, wentAt} from './path.ts';
 import {CAMS} from './stops.ts';
 import {POSTS, current, postAt, straight} from './transit.ts';
 import {heightOf, reliefAt} from './relief.ts';
@@ -66,8 +66,8 @@ export const ApproachHud = ({data, net, site}: {data: Shibuya; net: Network; sit
 			{T >= M.net && T < M.travel + 0.3 ? TOWNS.map((q) => { const p = project(...q.p), on = ramp(T, M.net + 0.9, M.net + 1.4) * (1 - ramp(T, M.travel, M.travel + 0.3)), clear = p.x > 80 && p.x < WIDTH - 440 && p.y > 110 && p.y < HEIGHT - 90 && !(p.x < 520 && p.y > 760); return clear ? <div key={q.jp} style={{position: 'absolute', left: p.x + 10, top: p.y - 30, fontFamily: DATA, fontWeight: 500, fontSize: 15, lineHeight: '22px', color: GREY, textShadow: '0 0 5px #000, 0 0 5px #000, 0 0 3px #000', opacity: on}}>{q.jp}</div> : null; }) : null}
 			{fly && T < M.arrive ? <Way T={T} /> : null}
 			<div style={{position: 'absolute', inset: 0}}>
-				<Callout t={T} at={M.done + 0.1} until={M.cross - 0.05} p={project(-70, 0, -110)} dx={400} dy={60} jp="SHIBUYA CROSSING" en="LAST KNOWN POSITION" hot />
-				<Callout t={T} at={M.done + 0.35} until={M.cross - 0.05} p={project(tall.p[0], tall.h + heightOf(data.relief)(tall.p[0], tall.p[1]) * reliefAt(T), tall.p[1])} dx={230} dy={80} jp="SCRAMBLE SQUARE" en={`H ${tall.h.toFixed(0)} m`} hot={T < M.solid + 1.3} />
+				<Callout t={T} at={M.done + 0.1} until={FLY.at + 0.55} p={project(-70, 0, -110)} dx={400} dy={60} jp="SHIBUYA CROSSING" en="LAST KNOWN POSITION" hot />
+				<Callout t={T} at={M.done + 0.35} until={FLY.at + 0.55} p={project(tall.p[0], tall.h + heightOf(data.relief)(tall.p[0], tall.p[1]) * reliefAt(T) * aloft(T), tall.p[1])} dx={230} dy={80} jp="SCRAMBLE SQUARE" en={`H ${tall.h.toFixed(0)} m`} hot={T < M.solid + 1.3} />
 				<Callout t={T} at={M.net + 0.1} until={M.travel - 0.1} p={project(0, 0, 0)} dx={-110} dy={-150} jp="SHIBUYA" en="FROM" hot={T >= M.take} />
 				<Callout t={T} at={M.search + 0.1} until={M.travel - 0.1} p={project(...spot(35.33685, 139.44706))} dx={110} dy={130} jp="TSUJIDO STATION" en="TO" hot={T >= M.found} />
 				{fly ? STOPS.slice(1).map((q, i) => ({q, i, p: project(...((current === 'D' ? straight(q.s) : q.p).toArray() as [number, number, number]))})).filter(({p}) => (!current || (current === 'D' && T > M.travel + 1)) && ( p.x < WIDTH - EDGE - 460 && !(p.x < 700 && p.y > 700))).map(({q, i, p}) => <Callout key={q.en} t={T} at={i === 4 ? M.arrive - 1.5 : timeAt(q.s) - 0.15} until={M.arrive - 0.1} p={p} dx={-170} dy={i === 4 ? 130 : -110} jp={q.en} en={`${(q.s / 1000).toFixed(1)} KM`} hot={i === 4} />) : null}
