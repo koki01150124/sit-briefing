@@ -36,6 +36,10 @@ import {Torn} from './Tear.tsx';
 import {M, PACE, clock, rate} from './timeline.ts';
 import type {Stops} from '../approach/run.ts';
 import {type Transit, setTransit} from '../approach/transit.ts';
+import {ADOPTED, type Campus, READ, hunting, oneTake, plungeFrom, setCampus, stage} from './campus.ts';
+import {CampusHud} from './CampusHud.tsx';
+import {CHOSEN, FROM, type Walk, filmTime, lengthOf, setWalk} from './walk.ts';
+import {WalkHud} from './WalkHud.tsx';
 
 const site: Site = {...campus, audio: 'audio/mix-mission.wav'};
 /** Sources, as their terms ask, and what is made up. */
@@ -54,23 +58,23 @@ const loadPhoto = async (): Promise<Photo> => {
 	return {mesh, data, pics: Object.fromEntries(pics)};
 };
 
-type Props = {/** the way from Shibuya to Tsujido, see approach/transit.ts */ transit?: Transit; quality?: Quality; ssaa: number; subframes: number; hud: boolean; mode?: number; noise?: boolean};
+type Props = {/** the way from Shibuya to Tsujido, see approach/transit.ts */ transit?: Transit; /** the way from the station to the campus, see walk.ts */ walk?: Walk; /** from the gate to the one who is looked for, see campus.ts */ campus?: Campus; quality?: Quality; ssaa: number; subframes: number; hud: boolean; mode?: number; noise?: boolean};
 /** The film on its own clock (PACE), the sound on that of the screen. `mode` = fixed camera mode and no board, for the pictures on the dossier (see scripts/build-tiles.sh). */
 export const Mission = (props: Props) => {
-	const screen = useCurrentFrame();
+	const screen = useCurrentFrame(), way = props.walk ?? CHOSEN, end = props.campus ?? ADOPTED;
 	return (
 		<AbsoluteFill>
-			{/* the rate of the sequence keeps the faster clock inside the length of the composition: beyond it Remotion holds the last frame, and the logos at the end would never come */}
-			<Sequence layout="none" playbackRate={PACE}><Freeze frame={screen * PACE}><Film {...props} screen={screen} /></Freeze></Sequence>
+			{/* the rate of the sequence keeps the faster clock, and what is left out of the film, inside the length of the composition: beyond it Remotion holds the last frame, and the logos at the end would never come */}
+			<Sequence layout="none" playbackRate={(PACE * M.total * 1.002) / lengthOf(way, end)}><Freeze frame={filmTime((screen * PACE) / FPS, way, end) * FPS}><Film {...props} screen={screen} /></Freeze></Sequence>
 			{SOUND && props.hud ? <Audio src={staticFile(site.audio)} /> : null}
 		</AbsoluteFill>
 	);
 };
 /** The film is silent for now. The score is still made by scripts/build-score.ts. */
 const SOUND: boolean = false;
-const Film = ({transit = 'AC', ssaa, subframes, hud, mode, noise, quality, screen}: Props & {screen: number}) => {
+const Film = ({transit = 'AC', walk = CHOSEN, campus = ADOPTED, ssaa, subframes, hud, mode, noise, quality, screen}: Props & {screen: number}) => {
 	const frame = useCurrentFrame(), T = frame / FPS, canvas = useRef<HTMLCanvasElement>(null);
-	setTransit(transit);
+	setTransit(transit); setWalk(walk); setCampus(campus);
 	const [handle] = useState(() => delayRender('city', {timeoutInMilliseconds: 180000}));
 	const [data, setData] = useState<{d: CityData; routes: Routes; town: Shibuya; net: Network} | null>(null), [engine, setEngine] = useState<CityRenderer | null>(null);
 	useEffect(() => {
@@ -82,7 +86,7 @@ const Film = ({transit = 'AC', ssaa, subframes, hud, mode, noise, quality, scree
 			if (index < 0) throw new Error('Building 1 not found');
 			setData({d, routes, town, net}); setEngine(new CityRenderer(canvas.current!, d, WIDTH, HEIGHT, {ssaa, subframes, routes, mode, noise, quality, sky: {town, net, stops, photo, pics: Object.fromEntries(pics)}}, site, {index}));
 		}).catch((e) => cancelRender(e));
-	}, [ssaa, subframes, mode, noise, quality, transit]);
+	}, [ssaa, subframes, mode, noise, quality, transit, walk]);
 	const card = 12 + ((T - M.card) / (M.total - M.card)) * 3; // the logo card on the campus film's clock, with its own fade to black
 	useLayoutEffect(() => {
 		if (!engine) return;
@@ -90,7 +94,7 @@ const Film = ({transit = 'AC', ssaa, subframes, hud, mode, noise, quality, scree
 		continueRender(handle);
 	}, [engine, frame, handle, T, card]);
 
-	const t = clock(Math.min(T, M.board - 1e-3)), riding = T >= M.ride && T < M.board && !(T >= M.survey && T < M.land), board = T >= M.board && T < M.end;
+	const t = clock(Math.min(T, M.board - 1e-3)), riding = T >= M.ride && T < M.board && !(T >= M.survey && T < M.land), board = T >= M.board && T < plungeFrom() && !oneTake(T);
 	const film = {frame: screen, rate: riding ? rate(T) : 1, cam: riding ? (T < M.survey ? 5 : 6) : 0};
 	return (
 		<AbsoluteFill style={{background: '#000'}}>
@@ -102,12 +106,12 @@ const Film = ({transit = 'AC', ssaa, subframes, hud, mode, noise, quality, scree
 				{data && T >= M.city - 0.3 && T < M.card ? <Credit text={CREDITS[0]} opacity={0.62 * ramp(T, M.city, M.city + 0.4)} /> : null}
 				{hud && data ? (
 					<FilmClock.Provider value={film}>
-						{riding ? <Freeze frame={t * FPS}>{t < INSIDE ? <RideHud data={data.d} site={site} /> : <SearchHud site={site} />}</Freeze> : board ? (
+						{walk && T >= FROM - 1e-6 && T < M.survey ? <WalkHud site={site} /> : stage(T) || (hunting(T) && T < READ) ? <CampusHud site={site} /> : riding ? <Freeze frame={t * FPS}>{t < INSIDE ? <RideHud data={data.d} site={site} /> : <SearchHud site={site} />}</Freeze> : board ? (
 							<>
 								<div style={{position: 'absolute', inset: 0, color: INK, fontVariantNumeric: 'tabular-nums'}}><Chrome t={T} frame={frame} site={site} shot={12} name="DOSSIER" nameAt={M.board} hdg={-28} rows={[]} vis={() => 1} cross={false} /></div>
 								<Board />
 							</>
-						) : T >= M.end && T < M.card ? <PlungeHud site={site} /> : T >= SELECT && T < M.land ? <SelectHud data={data.d} site={site} /> : T >= M.survey && T < SELECT ? <SurveyHud data={data.d} site={site} /> : T >= M.station && T < M.ride ? <StationHud site={site} /> : T < M.title ? <ApproachHud data={data.town} net={data.net} site={site} /> : T >= M.title && T < M.station ? <MissionHud data={data.d} site={site} routes={data.routes} /> : null}
+						) : T >= plungeFrom() && T < M.card ? <PlungeHud site={site} /> : T >= SELECT && T < M.land ? <SelectHud data={data.d} site={site} /> : T >= M.survey && T < SELECT ? <SurveyHud data={data.d} site={site} /> : T >= M.station && T < M.ride ? <StationHud site={site} /> : T < M.title ? <ApproachHud data={data.town} net={data.net} site={site} /> : T >= M.title && T < M.station ? <MissionHud data={data.d} site={site} routes={data.routes} /> : null}
 					</FilmClock.Provider>
 				) : null}
 				{hud && data && mode === undefined ? <Log /> : null}

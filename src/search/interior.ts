@@ -16,12 +16,14 @@ export class Interior {
 	private solid: THREE.Object3D[] = [];
 	private shell: {cut: THREE.Vector4; o: THREE.Object3D[]}[] = [];
 	private room: THREE.Object3D[] = [];
+	private under: THREE.Object3D[] = [];
+	private reach = {value: -1}; private shown = {value: 1}; private warm = {value: [] as number[]};
 	private own: Uniforms = {
 		uRoom: {value: 1}, uZone: {value: 0}, uTarget: {value: new THREE.Vector4(TARGET.u, TARGET.v, 0, 0)},
-		uBody: {value: -9}, uLock: {value: 0}, uHeat: {value: 0}, uSeen: {value: PEOPLE.map(() => 0)},
+		uBody: {value: -9}, uLock: {value: 0}, uHeat: {value: 0}, uSeen: {value: PEOPLE.map(() => 0)}, uGather: {value: 0},
 	};
 	constructor(b1: ReturnType<typeof buildCity>, private u: Uniforms, mat: (v: string, f: string, o?: THREE.ShaderMaterialParameters) => THREE.ShaderMaterial,
-		add: (o: THREE.Object3D, order: number) => void, cast: (o: THREE.Object3D) => void) {
+		add: (o: THREE.Object3D, order: number) => void, cast: (o: THREE.Object3D) => void, laptop = true) {
 		const lineOpt = {transparent: true, depthWrite: false};
 		const make = (g: THREE.BufferGeometry, v: string, f: string, order: number, extra?: Uniforms, o: THREE.ShaderMaterialParameters = {}, points = false) => {
 			const m = mat(v, f, o);
@@ -36,22 +38,40 @@ export class Interior {
 			const ring = lineGeometry(...storeyLines(i === 3 ? [i * STOREY] : [i * STOREY + 0.02, (i + 1) * STOREY]));
 			this.shell.push({cut, o: [make(b1.geo, R.shellVert, R.shellFrag, 0, own), make(b1.lines, R.shellLineVert, R.shellLineFrag, 3, own, lineOpt), make(ring, R.shellLineVert, R.shellLineFrag, 3, own, lineOpt)]});
 		});
-		const r = buildRoom();
+		const r = buildRoom(laptop);
 		this.room = [
 			make(r.floor, R.floorVert, R.floorFrag, 0, this.own), make(r.geo, R.roomVert, R.roomFrag, 0, this.own),
 			make(lineGeometry(...r.lines), S.lineVert, S.lineFrag, 3, undefined, lineOpt),
 			make(buildPeople(), R.peopleVert, R.peopleFrag, 4, this.own, {transparent: true, depthWrite: false, blending: THREE.AdditiveBlending}, true),
 		];
+		// the ground floor drawn over whatever stands in front of it
+		const over = {transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending}, [a, b, m] = storeyLines([0.02, STOREY]), [c, d, n] = r.lines;
+		const all = [[a, c], [b, d], [m, n]].map(([p, q]) => Float32Array.from([...p, ...q])) as [Float32Array, Float32Array, Float32Array];
+		this.under = [make(lineGeometry(...all), S.lineVert, R.underFrag, 8, {uReach: this.reach, uShown: this.shown}, over), make(buildPeople(), R.peopleVert, R.peopleFrag, 9, {...this.own, uSeen: this.warm, uHeat: {value: 1}}, over, true)];
 		this.close();
+	}
+	/** Something more that comes and goes with the room. */
+	furnish(o: THREE.Object3D) { o.visible = false; this.room.push(o); }
+	/** Closed, but its ground floor shows through roofs and walls, as far as `reach` metres from its middle. */
+	beneath(reach: number, seen: number[]) {
+		this.close(); this.reach.value = reach; this.shown.value = 1; this.warm.value = seen;
+		for (const o of this.under) o.visible = true;
+		this.own.uBody.value = -9; this.own.uLock.value = 0;
+	}
+	/** After `open`: the storeys that are still there, and what is left of the lines and warm points drawn over them. */
+	enter(gone: number[], over: number) {
+		this.shell.forEach(({cut, o}, i) => { cut.z = 0; cut.w = gone[i]; o.forEach((x, j) => { x.visible = gone[i] < 1 && j < 2; }); });
+		this.reach.value = 1e3; this.shown.value = over; this.warm.value = PEOPLE.map(() => 1.4 * over);
+		for (const o of this.under) o.visible = over > 0;
 	}
 	/** Plain closed building. */
 	close() {
 		this.whole();
 		this.u.uPeel.value = 0;
 		for (const o of this.solid) o.visible = true;
-		for (const o of [...this.shell.flatMap((s) => s.o), ...this.room]) o.visible = false;
+		for (const o of [...this.shell.flatMap((s) => s.o), ...this.room, ...this.under]) o.visible = false;
 	}
-	private whole() { this.own.uHeat.value = 0; this.shell.forEach(({cut}, i) => { cut.y = i === 3 ? 99 : (i + 1) * STOREY; }); }
+	private whole() { for (const o of this.under) o.visible = false; this.own.uHeat.value = 0; this.own.uGather.value = 0; this.shell.forEach(({cut}, i) => { cut.y = i === 3 ? 99 : (i + 1) * STOREY; }); }
 	/** Seen from the air with everything above `plane` taken away, the people as warm bodies. */
 	through({plane, zone, seen}: {plane: number; zone: number; seen: number[]}) {
 		this.whole(); this.u.uPeel.value = 0;
@@ -59,6 +79,17 @@ export class Interior {
 		this.shell.forEach(({cut, o}, i) => { cut.z = cut.w = 0; cut.y = Math.min(cut.y, plane); for (const x of o) x.visible = plane > i * STOREY + 0.05; });
 		for (const o of this.room) o.visible = true;
 		this.own.uZone.value = zone; this.own.uSeen.value = seen; this.own.uBody.value = -9; this.own.uLock.value = 0; this.own.uHeat.value = 1; (this.own.uTarget.value as THREE.Vector4).z = 0;
+	}
+	/** Its storeys lifted off one another, over the open ground floor. */
+	apart(s: {lift: number; gone: number}[], peel: number, zone: number) {
+		this.whole(); this.u.uPeel.value = peel;
+		for (const o of this.solid) o.visible = false; for (const o of this.room) o.visible = true;
+		this.shell.forEach(({cut, o}, i) => { cut.z = s[i].lift; cut.w = s[i].gone; for (const x of o) x.visible = s[i].gone < 1; });
+		this.own.uZone.value = zone; this.own.uSeen.value = PEOPLE.map(() => 0); this.own.uBody.value = -9; this.own.uLock.value = 0; (this.own.uTarget.value as THREE.Vector4).z = 0;
+	}
+	/** After `open`: who is seen, and how far the one we look for has come together (gather 1 = scattered). */
+	hunt(h: {seen: number[]; gather: number; lock: number; ring: number}) {
+		this.own.uSeen.value = h.seen; this.own.uGather.value = h.gather; this.own.uLock.value = h.lock; this.own.uBody.value = -9; this.own.uZone.value = 0; (this.own.uTarget.value as THREE.Vector4).z = h.ring;
 	}
 	open(t: number, cam: THREE.PerspectiveCamera) {
 		this.whole();

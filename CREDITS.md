@@ -6,6 +6,7 @@
 | OpenStreetMap | OpenStreetMap contributors (ODbL) | 道路・線路・施設名、渋谷の歩道橋・高架・信号・街灯・バス停・街路樹（高さは推定）、茅ヶ崎市側の建物 13,120 棟 | © OpenStreetMap contributors |
 | Gemini TTS(`gemini-3.8-flash-tts`、声 Vindemiatrix) | Google | 湘南工科大学版のナレーション(AI音声) | - |
 | IBM Plex Mono / IBM Plex Sans JP / Barlow Condensed | 各作者 (SIL OFL 1.1) | HUD | - |
+| Inter / Source Serif 4 | 各作者 (SIL OFL 1.1) | 長い版のノートパソコンの画面 | - |
 | 3D都市モデル(Project PLATEAU)渋谷区 2023年度 | 国土交通省 | 長い版の渋谷の建物 12,762 棟 | 上の藤沢市と同じ |
 | 地理院タイル(全国最新写真(シームレス)) | 国土地理院 | 長い版の降下と移動の地面(白黒にして加工) | 「地理院タイルを加工して作成」。広域は Landsat8画像(GSI,TSIC,GEO Grid/AIST)、Landsat8画像(courtesy of the U.S. Geological Survey)、海底地形(GEBCO) |
 | 3D都市モデル(Project PLATEAU)渋谷区 2025年度(LOD2、テクスチャ付き) | 国土交通省 | 長い版で一瞬見える渋谷の建物の写真 1,828 棟分 | 上の藤沢市と同じ |

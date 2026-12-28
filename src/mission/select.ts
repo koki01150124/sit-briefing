@@ -7,6 +7,7 @@ import {common} from '../scene/shaders.ts';
 import {CHECKS, VERDICT, ridePose, volumesOf} from '../search/ride.ts';
 import {V} from '../sites/types.ts';
 import {clamp01, easeOut, lerp, ramp, smooth, smoother} from '../timeline.ts';
+import {atOnce, bulk, bulkScan, drift} from './campus.ts';
 import {M, clock} from './timeline.ts';
 import {LENS, LOOK, stepped, taken} from './zoom.ts';
 
@@ -30,7 +31,7 @@ export const hang = ([x, y, z, az, r, el, fov]: View): Pose => {
 	return {pos: V(x + Math.sin(a) * Math.cos(e) * r, y + Math.sin(e) * r, z + Math.cos(a) * Math.cos(e) * r), target: V(x, y, z), fov, roll: 0};
 };
 const viewAt = (T: number) => {
-	const v = campusView(T);
+	const v = campusView(drift(T));
 	v[6] = (Math.atan(Math.tan((v[6] * Math.PI) / 360) / 1.1 ** taken(T, LENS)) * 360) / Math.PI; // the lens closes, the camera stays
 	const k = stepped(T, LOOK, 0, 1), on = Math.max(0, T - M.xray); // steeper and closer, to look into the ground floor
 	return k > 0 ? (v.map((a, j) => lerp(a, [23, 2, -71, -64 - 4 * on, 80 - 1.6 * on, 53, 36][j], k)) as View) : v;
@@ -48,7 +49,8 @@ const CENTRE = [[45, 54], [16, 130], [-68, 138], [-53, 57], [21, -78]];
 export const selectState = (T: number) => {
 	const i = M.checks.findLastIndex((c) => T >= c), d = i < 0 ? 0 : T - M.checks[i], down = smooth(ramp(T, M.drop, M.land)), hit = T >= M.chosen, e = T - M.chosen;
 	const scan = new THREE.Vector4(0, 0, -1, 0);
-	if (hit) scan.set(...(CENTRE[4] as [number, number]), 260 * easeOut(ramp(e, 0, 1.6), 1.5), 0.8 * (1 - ramp(e, 0.5, 1.6)));
+	if (atOnce() && !hit) scan.copy(bulkScan(T));
+	else if (hit) scan.set(...(CENTRE[4] as [number, number]), 260 * easeOut(ramp(e, 0, 1.6), 1.5), 0.8 * (1 - ramp(e, 0.5, 1.6)));
 	else if (i >= 0) scan.set(CENTRE[i][0], CENTRE[i][1], 75 * easeOut(ramp(d, 0, 1), 1.4), 0.55 * (1 - ramp(d, 0.4, 1)));
 	const dim = lerp(1, 0.72, smooth(ramp(T, SELECT, M.checks[0])));
 	return {scan, noise: {len: hit ? 70 : 26, cell: 1}, bold: hit ? 1 : 0, climb: 2, fog: lerp(1 / 1500, 1 / 900, down), line: lerp(0.42, 0.6, down), gain: lerp(lerp(dim, 1.15, smooth(ramp(T, M.xray, M.xray + 1))), 1.25, down), rush: 0.6 * Math.sin(Math.PI * ramp(T, M.drop, M.land)), shadow: [0, 10, 330] as [number, number, number]};
@@ -105,12 +107,13 @@ export class Picks {
 		this.o = new THREE.Mesh(g, m); this.o.visible = false; add(this.o, 3.5);
 	}
 	show(T: number | null) {
-		this.o.visible = T !== null && T >= M.checks[0]; if (T === null) return;
+		this.o.visible = T !== null && T >= M.checks[0]; if (T === null) return; const all = atOnce();
 		const out = 1 - smooth(ramp(T, M.land - 0.5, M.land - 0.05));
 		this.s.forEach((v, i) => {
 			const d = T - M.checks[i], hit = CHECKS[i].hit ? 1 : 0, lost = hit ? 1 : lerp(1, 0.4, ramp(T, M.chosen, M.chosen + 0.3));
 			const flash = hit && T >= M.chosen ? 1 + 1.6 * (1 - clamp01((T - M.chosen) / 0.35)) : 1;
 			const thin = hit ? 1 - ramp(T, M.xray - 0.1, M.xray + 0.35) : 1;
+			if (all) { const b = bulk(i, T); v.set(b.front, b.done, hit, b.on ? flash * out * thin * (hit ? 1 : 1 - ramp(b.done, 0.99, 1) * (b.front < 0.01 ? 1 : 0)) : 0); return; }
 			v.set(easeOut(ramp(d, 0, JUDGE * 0.85), 1.3), ramp(d, JUDGE, JUDGE + 0.12), hit, d < 0 ? 0 : lost * flash * out * thin);
 		});
 	}

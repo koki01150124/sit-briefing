@@ -14,7 +14,8 @@ import {DIRECT_XZ, LINE_XZ} from '../search/route.ts';
 import {peel, routeFrag} from '../search/shaders.ts';
 import {briefGlitch, briefPose, briefState} from '../mission/brief.ts';
 import {patchVision, postFrag, postVert, wayFrag, wayVert} from '../mission/shaders.ts';
-import {Laptop, plungeFade, plungePose, plungeRush} from '../mission/plunge.ts';
+import {Laptop, framesOf} from '../mission/laptop.ts';
+import {answers, plungeFade, plungePose, range, plungeRush, plungeShutter} from '../mission/plunge.ts';
 import {Picks, SELECT, selectPose, selectState} from '../mission/select.ts';
 import {Xray, xrayState} from '../mission/xray.ts';
 import {patchZoom, nextCut, zoomState} from '../mission/zoom.ts';
@@ -25,6 +26,9 @@ import {patchTube} from '../hud/crt.ts';
 import {type Photo, photoAt} from '../approach/photo.ts';
 import {KEY, type Quality, airFrag, aoFrag, aoSoftFrag, grain, stepOf} from '../approach/quality.ts';
 import {Approach, type Network, type Pictures, type Shibuya} from '../approach/scene.ts';
+import {DIVE, DROP_FROM, PART_FROM, abovePose, entering, oneTake, SLOT, campus, hunt, hunting, leadLight, stage, stagePose, storeys, through, trail} from '../mission/campus.ts';
+import {afterGlow, afterVeil, lengthOf, walk, walkPose, walkState, walking} from '../mission/walk.ts';
+import {Walker, veiled} from '../mission/walker.ts';
 import {altitude} from '../approach/geo.ts';
 import {Run, type Stops} from '../approach/run.ts';
 import {ODAKYU, TOKAIDO, glslOf} from '../approach/linecolours.ts';
@@ -59,6 +63,8 @@ export class CityRenderer {
 	private station?: Station;
 	private laptop?: Laptop;
 	private run?: Run;
+	private walker?: Walker;
+	private guide?: THREE.Object3D;
 	private picks?: Picks;
 	private xray?: Xray;
 	private approach?: Approach;
@@ -96,13 +102,14 @@ export class CityRenderer {
 		this.rtShadow = new THREE.WebGLRenderTarget(SHADOW, SHADOW, {depthTexture: new THREE.DepthTexture(SHADOW, SHADOW, THREE.UnsignedIntType)});
 
 		this.u = {
-			uTime: {value: 0}, uRise: {value: 1e6}, uMap: {value: 1e6}, uGain: {value: 1}, uClimb: {value: 1}, uFog: {value: 0.001}, uLine: {value: 0.4},
+			uTime: {value: 0}, uRise: {value: 1e6}, uMap: {value: 1e6}, uGain: {value: 1}, uClimb: {value: 1}, uTop: {value: 0}, uFog: {value: 0.001}, uLine: {value: 0.4},
 			uScan: {value: [new THREE.Vector4(), new THREE.Vector4()]}, uCam: {value: new THREE.Vector3()}, uSun: {value: this.sun},
 			uShadow: {value: this.rtShadow.depthTexture}, uShadowMat: {value: new THREE.Matrix4()}, uTexel: {value: 1 / SHADOW},
 			uRes: {value: new THREE.Vector2(w, h)}, uPx: {value: opt.ssaa}, uPeel: {value: 0}, uBold: {value: 0}, uNoise: {value: new THREE.Vector4(1, 1, 0, 0)},
+			uVeil: {value: new THREE.Vector4(0, 0, 0, 0)}, uAxis: {value: new THREE.Vector4(0, 0, 0, 0)}, uBore: {value: new THREE.Vector3()},
 		};
 		const mat = (v: string, f: string, o: THREE.ShaderMaterialParameters = {}) => {
-			const m = new THREE.ShaderMaterial({vertexShader: v, fragmentShader: patchFrag(f, look), side: THREE.DoubleSide, ...o});
+			const m = new THREE.ShaderMaterial({vertexShader: v, fragmentShader: opt.sky ? veiled(patchFrag(f, look)) : patchFrag(f, look), side: THREE.DoubleSide, ...o});
 			m.uniforms = this.u;
 			return m;
 		};
@@ -115,7 +122,7 @@ export class CityRenderer {
 		const cut = this.inside?.index;
 		const covers = new Set(opt.routes ? stationData.cover.map((c) => c.i) : []); // blocks standing where the long film walks through the station
 		const city = buildCity(data, (i) => i !== cut && !covers.has(i));
-		if (cut !== undefined) this.interior = new Interior(buildCity(data, (i) => i === cut), this.u, mat, (o, n) => add(this.scene, o, n), (o) => add(this.shadowScene, o, 0));
+		if (cut !== undefined) this.interior = new Interior(buildCity(data, (i) => i === cut), this.u, mat, (o, n) => add(this.scene, o, n), (o) => add(this.shadowScene, o, 0), !opt.sky);
 		const open = cut === undefined ? (f: string) => f : peel;
 		add(this.scene, new THREE.Mesh(city.geo, mat(S.cityVert, open(S.cityFrag))), 0);
 		add(this.shadowScene, new THREE.Mesh(city.geo, mat(S.cityVert, S.depthFrag)), 0);
@@ -124,9 +131,10 @@ export class CityRenderer {
 			const b = buildCity(data, (i) => covers.has(i)), solid = [new THREE.Mesh(b.geo, mat(S.cityVert, S.cityFrag)), new THREE.Mesh(b.lines, own(mat(S.lineVert, S.lineFrag, {transparent: true, depthWrite: false}), {uMap: L.base, uRise: L.edges}))];
 			add(this.scene, solid[0], 0); add(this.scene, solid[1], 3); add(this.shadowScene, new THREE.Mesh(b.geo, mat(S.cityVert, S.depthFrag)), 0);
 			this.station = new Station(solid, this.u, mat, (o, n) => add(this.scene, o, n));
-			this.laptop = new Laptop(this.u, mat, (o, n) => add(this.scene, o, n));
+			this.laptop = new Laptop(this.u, mat, (o, n) => add(this.scene, o, n), framesOf(lengthOf(walk, campus))); this.interior?.furnish(this.laptop.o);
 			this.picks = new Picks(data, this.u, mat, (o, n) => add(this.scene, o, n));
 			this.xray = new Xray(data, this.u, mat, (o, n) => add(this.scene, o, n));
+			if (opt.sky && walk) this.walker = new Walker(data, this.u, mat, (o, n) => add(this.scene, o, n), (o, n) => add(this.flat, o, n));
 		}
 
 		const ground = new THREE.PlaneGeometry(12000, 12000);
@@ -147,7 +155,7 @@ export class CityRenderer {
 		// round Tsujido: 東海道線 in the north, 小田急江ノ島線 down the east side; in the long film each has its colour
 		add(this.flat, new THREE.Mesh(ribbons(data.rails.map((p) => ({p, w: 3.4, c: 0})), 0), own(mat(S.flatVert, opt.sky ? S.railFrag.replace('LINE*(rail*0.34', `(vP.z>-1000.0 ? ${glslOf(ODAKYU)} : ${glslOf(TOKAIDO)})*(rail*0.6`) : S.railFrag, noDepth), {uMap: L.rails})), 5);
 
-		if (cut !== undefined) add(this.flat, new THREE.Mesh(ribbons([{p: (opt.routes ? DIRECT_XZ : LINE_XZ).flat(), w: 3, c: 0}], 0), mat(S.flatVert, routeFrag, {...noDepth, transparent: true, blending: THREE.AdditiveBlending})), 6);
+		if (cut !== undefined) add(this.flat, this.guide = new THREE.Mesh(ribbons([{p: (opt.routes ? DIRECT_XZ : LINE_XZ).flat(), w: 3, c: 0}], 0), mat(S.flatVert, routeFrag, {...noDepth, transparent: true, blending: THREE.AdditiveBlending})), 6);
 
 		const glow = {transparent: true, depthWrite: false, blending: THREE.AdditiveBlending};
 		add(this.scene, new THREE.Mesh(city.lines, own(mat(S.lineVert, open(S.lineFrag), {transparent: true, depthWrite: false}), {uMap: L.base, uRise: L.edges})), 3);
@@ -285,7 +293,7 @@ export class CityRenderer {
 		const t0 = frame / FPS;
 		const shot = shotAt(t0).id;
 		const def = SHOTS.find((s) => s.id === shot)!;
-		this.interior?.close(); this.station?.close(); this.laptop?.show(null); this.picks?.show(null); this.xray?.show(null);
+		this.interior?.close(); this.station?.close(); this.laptop?.show(); this.picks?.show(null); this.xray?.show(null);
 		const fade = t0 >= OUTRO.start ? ramp(t0, OUTRO.start, OUTRO.start + 0.6) * (1 - ramp(t0, OUTRO.fade, OUTRO.end - 0.05)) : t0 >= CUE.blackout ? 0 : ramp(t0, 0, 0.3);
 		this.expose(frame, def.end, (t) => { this.world(t, shot); if (this.look?.cardFog) this.u.uFog.value *= this.look.cardFog; }, () => this.shadow(this.site.shadow[shot]), glitchAt(t0), fade);
 	}
@@ -317,8 +325,9 @@ export class CityRenderer {
 	/** One picture of the long film, T on its own clock. */
 	renderMission(frame: number) {
 		if (this.better) { this.better.on = false; this.sun.copy(this.better.sun); }
+		this.walker?.hide(); if (this.guide) this.guide.visible = !walk || campus !== 'R' && frame / FPS >= (campus && campus !== 'B' && campus !== 'E' ? M.room : M.land);
 		const T0 = frame / FPS, u = this.u, vis = this.pass.final.uniforms.uVis.value as THREE.Vector3, v = vision(T0);
-		if (this.opt.mode === undefined) vis.set(v.from, v.to, v.k);
+		if (this.opt.mode === undefined) vis.set(walking(T0) ? 0 : v.from, walking(T0) ? 0 : v.to, v.k);
 		const z = zoomState(T0, frame); (this.pass.final.uniforms.uStep.value as THREE.Vector3).set(z.line, z.on, z.tick);
 		if (T0 < M.title) { this.renderApproach(frame); return; }
 		if (T0 >= M.station && T0 < M.ride) {
@@ -326,15 +335,61 @@ export class CityRenderer {
 			this.expose(frame, Math.min(M.ride - 1e-3, nextCut(T0)), (T) => { st.open(T, this.cam); this.traffic(T); }, () => this.shadow(rideState(0).shadow), briefGlitch(T0), 1, st.rush(T0));
 			return;
 		}
-		this.station?.close(); this.laptop?.show(null); this.picks?.show(null); this.xray?.show(null);
+		this.station?.close(); this.laptop?.show(); this.picks?.show(null); this.xray?.show(null);
+		if (oneTake(T0)) { // from the air through the storeys to his back and into the screen
+			const int = this.interior!, room = clock(M.board) - 1e-3;
+			this.expose(frame, M.card - 1e-3, (now) => {
+				const T = T0 + (now - T0) * plungeShutter(T0), w = through(T), e = entering(T), k = e.look, far = range(T);
+				if (T < DIVE) int.beneath(w.reach, w.seen); else { int.open(room, this.cam); int.enter(e.gone, e.over); }
+				this.laptop!.show(answers(T)); applyPose(this.cam, T < DIVE ? abovePose(T) : plungePose(T));
+				this.cam.near = Math.min(0.2, Math.max(0.002, far * 0.03)); this.cam.far = lerp(4000, 600, k); this.cam.updateProjectionMatrix();
+				u.uRise.value = u.uMap.value = 1e6; u.uTime.value = T; u.uCam.value.copy(this.cam.position); u.uClimb.value = 1; u.uTop.value = 16.8; u.uBold.value = T < DIVE ? 1 : 0; u.uScan.value[0].copy(w.scan); u.uScan.value[1].set(0, 0, -1, 0);
+				u.uPeel.value = k; u.uFog.value = Math.exp(lerp(Math.log(1 / 900), Math.log(1 / 34), k)); u.uLine.value = lerp(0.42, 0.5, k); u.uGain.value = lerp(0.85, 1.35, k);
+				this.traffic(T);
+			}, () => this.shadow([0, 10, 330]), briefGlitch(T0), plungeFade(T0), plungeRush(T0));
+			u.uTop.value = 0; u.uBold.value = 0;
+			return;
+		}
 		if (T0 >= M.end) {
 			const int = this.interior!, room = clock(M.board) - 1e-3;
 			this.expose(frame, Math.min(M.card - 1e-3, nextCut(T0)), (T) => {
-				u.uRise.value = u.uMap.value = 1e6; int.open(room, this.cam); this.laptop!.show(T);
+				u.uRise.value = u.uMap.value = 1e6; int.open(room, this.cam); this.laptop!.show(answers(T));
 				applyPose(this.cam, plungePose(T)); this.cam.near = 0.002; this.cam.far = 600; this.cam.updateProjectionMatrix();
 				u.uTime.value = T; u.uCam.value.copy(this.cam.position); u.uScan.value[0].set(0, 0, -1, 0); u.uScan.value[1].set(0, 0, -1, 0);
 				this.traffic(T);
 			}, () => this.shadow([20, -70, 260]), briefGlitch(T0), plungeFade(T0), plungeRush(T0));
+			return;
+		}
+		if (walking(T0)) {
+			this.interior!.close(); const w = walkState(T0);
+			this.expose(frame, Math.min(M.survey - 1e-3, walk === 'B' ? nextCut(T0) : Infinity), (T) => {
+				const s = walkState(T); applyPose(this.cam, walkPose(T)); this.cam.near = 0.2; this.cam.updateProjectionMatrix();
+				u.uTime.value = T; u.uCam.value.copy(this.cam.position); u.uRise.value = u.uMap.value = 1e6; u.uFog.value = s.fog; u.uLine.value = s.line; u.uGain.value = s.gain; u.uClimb.value = 1;
+				u.uScan.value[0].copy(s.scan); u.uScan.value[1].set(0, 0, -1, 0); this.traffic(T); this.walker!.show(T);
+			}, () => this.shadow(w.shadow), Math.max(briefGlitch(T0), z.bend), 1, w.rush);
+			return;
+		}
+		const st = stage(T0);
+		if (st === 'A') {
+			this.interior!.close();
+			this.expose(frame, M.lift - 1e-3, (T) => {
+				const l = leadLight(T); applyPose(this.cam, stagePose(T, ridePose(0))); this.cam.near = 0.2; this.cam.updateProjectionMatrix();
+				u.uTime.value = T; u.uCam.value.copy(this.cam.position); u.uRise.value = u.uMap.value = 1e6; u.uFog.value = 1 / 600; u.uLine.value = 0.85; u.uGain.value = 1.25; u.uClimb.value = 1;
+				u.uVeil.value.copy(l.veil); u.uScan.value[0].copy(l.scan); u.uScan.value[1].set(0, 0, -1, 0); this.traffic(T); this.walker?.only(trail(T));
+			}, () => this.shadow([60, -20, 240]), 0, 1, 0.3);
+			return;
+		}
+		if (st) { // into Building 1 from above
+			const at = st === 'D' ? DROP_FROM : PART_FROM, from = selectPose(at), s = selectState(at);
+			this.expose(frame, M.room - 1e-3, (T) => {
+				const k = ramp(T, SLOT[st], M.room), x = st === 'D' ? xrayState(at)! : null;
+				if (x) this.interior!.through(x); else this.interior!.apart(storeys(T), ramp(T, SLOT.C + 1, SLOT.C + 2.2), 0.8 * ramp(T, SLOT.C + 1, SLOT.C + 1.6));
+				this.xray!.show(x ? x.plane : null); this.picks!.show(null);
+				applyPose(this.cam, stagePose(T, from)); this.cam.near = 0.2; this.cam.updateProjectionMatrix();
+				u.uTime.value = T; u.uCam.value.copy(this.cam.position); u.uRise.value = u.uMap.value = 1e6; if (x) u.uPeel.value = ramp(k, 0.3, 0.8);
+				u.uFog.value = lerp(s.fog, 1 / 80, k ** 3); u.uLine.value = lerp(s.line, 0.55, k); u.uGain.value = lerp(s.gain, 1.35, k); u.uClimb.value = 1; u.uScan.value[0].set(0, 0, -1, 0); u.uScan.value[1].set(0, 0, -1, 0);
+				this.traffic(T);
+			}, () => this.shadow([20, -70, 260]), 0, 1, st === 'D' ? 0.6 * Math.sin(Math.PI * ramp(T0, SLOT.D + 0.4, M.room)) : 0.15 * Math.sin(Math.PI * ramp(T0, SLOT.C + 1.5, M.room)));
 			return;
 		}
 		if (T0 >= SELECT && T0 < M.land) {
@@ -361,9 +416,9 @@ export class CityRenderer {
 				applyPose(this.cam, surveyPose(T)); this.cam.near = 0.2; this.cam.updateProjectionMatrix();
 				u.uTime.value = clock(T) + M.ride; u.uCam.value.copy(this.cam.position); u.uRise.value = u.uMap.value = 1e6;
 				u.uFog.value = s.fog; u.uLine.value = s.line; u.uGain.value = s.gain; u.uClimb.value = CLIMB; u.uBold.value = s.bold;
-				u.uScan.value[0].copy(s.scan); u.uScan.value[1].set(0, 0, -1, 0);
+				u.uScan.value[0].copy(s.scan); u.uScan.value[1].set(0, 0, -1, 0); if (this.walker) { u.uVeil.value.copy(afterVeil(T)); const g = afterGlow(T); if (g) { u.uScan.value[0].copy(g); u.uClimb.value = 1; u.uBold.value = 0; u.uNoise.value.w = 0; } }
 				this.traffic(T);
-			}, () => this.shadow(surveyState(T0).shadow), 0, 1, surveyState(T0).rush);
+			}, () => this.shadow(surveyState(T0).shadow), walk ? z.bend : 0, 1, surveyState(T0).rush);
 			u.uBold.value = 0; u.uNoise.value.w = 0;
 			return;
 		}
@@ -373,8 +428,10 @@ export class CityRenderer {
 			this.expose(frame, Math.min(T0 + 1, nextCut(T0)), (T) => {
 				const t = Math.min(end, clock(Math.min(T, M.board)));
 				if (inside) { u.uRise.value = u.uMap.value = 1e6; int.open(t, this.cam); } else this.ride(t, true);
+				if (hunting(T)) { const h = hunt(T); int.hunt(h); u.uVeil.value.copy(h.veil); if (T < M.pulse) u.uScan.value[0].copy(h.scan); }
+				else if (campus === 'A' && T < M.lift + 2.4) { const l = leadLight(T); u.uVeil.value.copy(l.veil); if (l.veil.w > 0) u.uScan.value[0].copy(l.scan); this.walker?.only(trail(T)); }
 				this.traffic(T);
-			}, () => this.shadow(inside ? [20, -70, 260] : rideState(t0).shadow), Math.max(briefGlitch(T0), inside ? int.glitch(t0) : rideGlitch(t0)), inside ? int.fade(t0) : 1, rushAt(t0) * Math.min(1, 0.45 + 0.6 * rate(T0)));
+			}, () => this.shadow(inside ? [20, -70, 260] : rideState(t0).shadow), Math.max(briefGlitch(T0), hunting(T0) ? 0 : inside ? int.glitch(t0) : rideGlitch(t0), campus && T0 >= M.room && T0 < M.room + 0.3 ? z.bend : 0), inside ? int.fade(t0) : 1, rushAt(t0) * Math.min(1, 0.45 + 0.6 * rate(T0)));
 			return;
 		}
 		this.interior!.close();
@@ -392,7 +449,7 @@ export class CityRenderer {
 	/** Space, Shibuya and the flight to Tsujido; at the end the town of the briefing comes through, seen by the same camera. */
 	private renderApproach(frame: number) {
 		const T0 = frame / FPS, u = this.u, ap = this.approach!, s0 = approachState(T0);
-		this.interior!.close(); this.station?.close(); this.laptop?.show(null); this.picks?.show(null); this.xray?.show(null);
+		this.interior!.close(); this.station?.close(); this.laptop?.show(); this.picks?.show(null); this.xray?.show(null);
 		const better = this.better;
 		if (better) { better.on = T0 < M.rise + 1.7; this.sun.copy(better.on ? KEY : better.sun); u.tAO.value = better.white; u.uEmit.value = 0; if (better.on && better.q > 2) { this.r.setRenderTarget(better.glow); this.r.clear(); } }
 		const draw = (T: number, w: number) => {

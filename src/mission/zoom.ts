@@ -17,18 +17,22 @@ export const STEPS = [...DOWN, ...FIND, ...OUT, ...MAP, ...LENS, ...LOOK].sort((
 
 /** More of them, on another way to Tsujido (approach/transit.ts). */
 export const jumps: number[] & {clear?: number} = [];
-const E = 1e-6;
+/** The same between the station and the campus (walk.ts); cleared sooner. */
+export const hops: number[] = [];
+/** And into Building 1 (campus.ts). */
+export const drops: number[] = [];
+const HOP = 0.15, E = 1e-6;
 /** The next moment at which the picture may jump: the shutter closes before it. */
 const CUTS = [...Object.values(M).flat(), ...STEPS].sort((a, b) => a - b);
-export const nextCut = (T: number) => Math.min(CUTS.find((c) => c > T + E) ?? Infinity, jumps.find((c) => c > T + E) ?? Infinity);
+export const nextCut = (T: number) => Math.min(CUTS.find((c) => c > T + E) ?? Infinity, jumps.find((c) => c > T + E) ?? Infinity, hops.find((c) => c > T + E) ?? Infinity, drops.find((c) => c > T + E) ?? Infinity);
 /** How many of the jumps have been made. */
 export const taken = (T: number, list: number[]) => list.filter((s) => T >= s - E).length;
 /** Seconds from the jump until the line is at the foot of the frame. */
 export const HOLD = 0.06, CLEAR = 0.3;
 /** What the final pass needs: how far down the line is (0..1), how strong the noise is, a number that changes every second frame. */
 export const zoomState = (T: number, frame: number) => {
-	const last = (l: number[]) => l.findLast((s) => T >= s - E) ?? -1, at = Math.max(last(STEPS), last(jumps)), age = at < 0 ? 9 : T - at;
-	const clear = last(jumps) >= last(STEPS) ? jumps.clear ?? CLEAR : CLEAR;
+	const last = (l: number[]) => l.findLast((s) => T >= s - E) ?? -1, at = Math.max(last(STEPS), last(jumps), last(hops), last(drops)), age = at < 0 ? 9 : T - at;
+	const clear = Math.max(last(hops), last(drops)) === at && at >= 0 ? HOP : last(jumps) >= last(STEPS) ? jumps.clear ?? CLEAR : CLEAR;
 	return {line: ramp(age, HOLD * clear / CLEAR, clear), on: age < clear ? 1 : 0, tick: Math.floor(frame / 2) % 97, bend: 0.5 * clamp01(1 - age / 0.1)};
 };
 

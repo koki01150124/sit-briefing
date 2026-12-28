@@ -44,11 +44,12 @@ void main(){
 }`;
 
 export const peopleVert = common + /* glsl */ `
-attribute vec2 aS; uniform vec2 uRes; uniform float uPx, uBody, uLock, uHeat; uniform float uSeen[7]; varying vec3 vC;
+attribute vec2 aS; uniform vec2 uRes; uniform float uPx, uBody, uLock, uHeat, uGather; uniform float uSeen[7]; varying vec3 vC;
 void main(){
   int id = int(aS.y+0.5); float seen = 0.0; for(int i=0;i<7;i++) if(i==id) seen = uSeen[i];
   float me = step(5.5, aS.y);
-  vec4 c = projectionMatrix*viewMatrix*vec4(position,1.0);
+  vec3 p = position; if(uGather>0.0 && me>0.5){ float g = clamp(uGather*1.7-aS.x*0.7, 0.0, 1.0), a = aS.x*251.0; g *= g; p += g*vec3(cos(a)*(0.7+1.7*fract(aS.x*17.0)), 1.5*fract(aS.x*91.0)-0.25, sin(a)*(0.7+1.7*fract(aS.x*43.0))); }
+  vec4 c = projectionMatrix*viewMatrix*vec4(p,1.0);
   if(seen<=aS.x*0.999){ gl_Position = vec4(2.0,2.0,2.0,1.0); return; }   // points arrive one after another
   float ppm = projectionMatrix[1][1]*uRes.y*0.5/max(c.w,0.1);
   float want = 0.017*ppm; float s = clamp(want, uPx*1.15, uPx*3.6);
@@ -78,4 +79,14 @@ void main(){
   float run = exp(-abs(fract(vI.y/90.0-uTime*3.0)-0.5)*14.0);
   float far = exp(-length(vP-uCam)/420.0);
   gl_FragColor = vec4(HOT*(core*dash*(0.55+1.6*run)+glow*(0.6+run))*uGain*far*smoothstep(0.15,0.7,uTime), 1.0);
+}`;
+
+/** Lines of the ground floor seen through the town: thin, orange, brightest where they have just been reached. */
+export const underFrag = common + /* glsl */ `
+uniform float uPx, uReach, uShown; varying vec3 vP; varying float vI, vS, vW;
+void main(){
+  float d = uReach-length(vP.xz-vec2(21.5,-78.0)); if(d<0.0) discard;
+  if(d<5.0 && hash(floor(gl_FragCoord.xy/3.0)*0.37+floor(uTime*15.0))>d/5.0) discard;
+  float w = vW*0.6, a = 1.0-smoothstep(w-uPx*0.5, w+uPx*0.5, abs(vS));
+  gl_FragColor = vec4(HOT*(0.18+0.75*vI)*(1.0+2.2*exp(-d/4.0))*uGain*0.95*uShown*a, 1.0);
 }`;

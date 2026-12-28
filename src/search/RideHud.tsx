@@ -55,12 +55,12 @@ export const Check = ({t, i, vols, project}: {t: number; i: number; vols: {p: nu
 };
 
 /** Everything checked so far, readable for the whole campus part. */
-export const List = ({t}: {t: number}) => {
+export const List = ({t, share}: {t: number; /** all at once: how far each check is, 1 = verdict */ share?: (i: number) => number}) => {
 	const {say, face} = useWords();
 	return <Abs style={{right: M, top: 150, width: 420, opacity: blinkIn(t, CUE.checks[0] - 0.2)}}>
 		<div style={{position: 'absolute', inset: '-8px -10px -12px -16px', background: 'rgba(2,5,10,0.7)', zIndex: -1}} />
 		{CHECKS.map((c, i) => {
-			const on = t >= c.at, done = t >= c.at + VERDICT, col = done && c.hit ? HOT : on ? INK : DIM;
+			const on = share ? share(i) >= 0 : t >= c.at, done = share ? share(i) >= 1 : t >= c.at + VERDICT, col = done && c.hit ? HOT : on ? INK : DIM;
 			return (
 				<div key={c.bldg}>
 					{i === 0 || c.hit ? <div style={{fontFamily: face, fontWeight: 500, fontSize: 18, lineHeight: '30px', color: DIM, marginTop: i ? 8 : 0, borderBottom: `1px solid ${HAIR}`}}>{say(c.hit ? '情報学部' : '工学部 工学科')}</div> : null}

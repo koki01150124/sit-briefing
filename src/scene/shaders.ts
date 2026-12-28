@@ -3,7 +3,7 @@ precision highp float;
 uniform float uTime, uRise, uMap, uGain;
 uniform vec4 uScan[2];      // x, z, radius, strength
 uniform vec3 uCam;
-uniform float uFog, uClimb;
+uniform float uFog, uClimb, uTop;
 uniform vec4 uNoise;        // data coming in behind the first wave: metres until the second pass sets it, size of a cell, tick, on
 const vec3 LINE = vec3(0.62, 0.78, 1.0);
 const vec3 HOT = vec3(1.0, 0.235, 0.035);
@@ -11,7 +11,12 @@ float hash(vec2 p){ p = fract(p*vec2(123.34, 456.21)); p += dot(p, p+45.32); ret
 float cellHash(vec2 p){ vec3 q = fract(vec3(p.xyx)*0.1031); q += dot(q, q.yzx+33.33); return fract((q.x+q.y)*q.z); }
 float riseOf(float d){ float k = clamp((uRise-d)/260.0, 0.0, 1.0); k = 1.0-k; return 1.0-k*k*k*k; }
 // path length of the wave: across the ground, up the wall, over the roof
-float scanDist(vec4 s, vec3 p){ return s.z - (length(p.xz-s.xy) + uClimb*max(p.y,0.0)); }
+// uTop > 0: it starts on the roof of Building 1 (this high), runs down its walls, then on over the ground and up the others
+float scanDist(vec4 s, vec3 p){
+  float up = uClimb*max(p.y,0.0);
+  if(uTop>0.0){ vec2 q = p.xz-vec2(21.5,-78.0), l = abs(vec2(q.x*0.99556-q.y*0.09409, q.x*0.09409+q.y*0.99556)); up = l.x<21.9 && l.y<19.0 ? uClimb*max(uTop-p.y,0.0) : uClimb*uTop+up; }
+  return s.z - (length(p.xz-s.xy) + up);
+}
 float fogOf(vec3 p){ float d = length(p-uCam); return exp(-pow(d*uFog, 1.35)); }
 `;
 
@@ -60,7 +65,7 @@ vec3 scanLight(vec3 p, float wall){
       float q = max(f, 0.0), band = inside*exp(-q/46.0)*(1.0-smoothstep(120.0,170.0,q));
       float ring = 1.0-smoothstep(0.0, max(0.9, px), abs(fract(f/11.0+0.5)-0.5)*11.0);
       float edge = smoothstep(-px*1.2, 0.0, f)*exp(-q/max(3.2, px*1.6));
-      o += uScan[i].w*(HOT*band*(0.62 + 0.5*ring*(1.0-smoothstep(3.0,8.0,px))) + vec3(1.0,0.62,0.40)*edge*1.5);
+      o += uScan[i].w*(HOT*band*mix(0.55,1.35,wall)*(0.62 + 0.5*ring*(1.0-smoothstep(3.0,8.0,px))) + vec3(1.0,0.62,0.40)*edge*mix(1.3,2.1,wall));
       continue;
     }
     float fp = max(f, 0.0);            // exp() of a large negative f overflows to inf

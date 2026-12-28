@@ -4,6 +4,7 @@
  */
 import {mulberry} from '../scene/city.ts';
 import {FPS} from '../timeline.ts';
+import {oneTake} from './campus.ts';
 import {M} from './timeline.ts';
 import {STEPS} from './zoom.ts';
 
@@ -27,7 +28,7 @@ export type Streak = {y: number; h: number; x: number; w: number};
 const LEFT = [1, 0.85, 0.5, 0.22, 0.1];
 /** Strips and streaks of this frame, or nothing. */
 export const tearAt = (frame: number): {strips: Strip[]; streaks: Streak[]} | null => {
-	const q = TEARS.find((x) => { const i = frame - Math.ceil(x.at * FPS - 1e-6); return i >= 0 && i < (x.k > 0.6 ? 5 : 4); });
+	const q = TEARS.find((x) => { if (oneTake(x.at)) return false; const i = frame - Math.ceil(x.at * FPS - 1e-6); return i >= 0 && i < (x.k > 0.6 ? 5 : 4); });
 	if (!q) return null;
 	const i = frame - Math.ceil(q.at * FPS - 1e-6), big = q.k > 0.6;
 	// strips hold for two frames, then others tear; the slip dies away

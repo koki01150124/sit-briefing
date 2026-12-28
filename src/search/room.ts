@@ -39,7 +39,8 @@ export const TARGET = PEOPLE[PEOPLE.length - 1];
 export const doorDist = (p: {u: number; v: number}) => Math.hypot(p.u - DOOR[0], p.v - DOOR[1]);
 
 const H = 1.15; // walls are cut at this height, like a section model
-export const buildRoom = () => {
+/** `laptop` false: the table is left free for the one of the long film (mission/laptop.ts). */
+export const buildRoom = (laptop = true) => {
 	const pos: number[] = [], nor: number[] = [], kind: number[] = [];
 	const la: number[] = [], lb: number[] = [], lm: number[] = [];
 	const line = (a: THREE.Vector3, b: THREE.Vector3, m: number) => { la.push(a.x, a.y, a.z); lb.push(b.x, b.y, b.z); lm.push(0, m); };
@@ -130,7 +131,7 @@ export const buildRoom = () => {
 		for (const a of [-1.15, 0, 1.15]) { stool(u + a, 8.5); if (!(u === 9.3 && a === 0)) highChair(u + a, 9.98, 180); }
 	}
 	highChair(9.72, 10.62, 215); // the seat opposite the target stands pulled out, so the view stays open
-	box(9.3, 9.0, 0.34, 0.24, 1.015, 1.03, 0.6); box(9.3, 9.13, 0.34, 0.02, 1.03, 1.2, 0.8, 2); // laptop
+	if (laptop) { box(9.3, 9.0, 0.34, 0.24, 1.015, 1.03, 0.6); box(9.3, 9.13, 0.34, 0.02, 1.03, 1.2, 0.8, 2); }
 	box(9.75, 9.05, 0.08, 0.08, 1.01, 1.11, 0.5);
 	for (const u of [3.4, 9.9]) {
 		box(u, 13.6, 4.3, 1.35, 0.68, 0.74, 0.8); for (const a of [-1.9, 1.9]) for (const b of [-0.55, 0.55]) box(u + a, 13.6 + b, 0.05, 0.05, 0, 0.68, 0.2);

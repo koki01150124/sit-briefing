@@ -6,6 +6,7 @@ import {STATION, rideState} from '../search/ride.ts';
 import {V, orbit} from '../sites/types.ts';
 import {clamp01, easeOut, lerp, ramp, smooth, smoother} from '../timeline.ts';
 import {stationPose} from '../station/path.ts';
+import {oneTake} from './campus.ts';
 import {M} from './timeline.ts';
 
 const DIVE = M.station - M.dive;
@@ -51,7 +52,7 @@ export const briefState = (t: number) => {
 const CUTS = [M.past, M.rise, M.title, M.map, M.station, M.board, M.end, M.card];
 export const briefGlitch = (t: number) => {
 	let g = 0;
-	for (const c of CUTS) { const d = t - c; if (d >= -0.07 && d < 0) g = Math.max(g, 0.55 + d * 5); if (d >= 0 && d < 0.16) g = Math.max(g, 0.8 * (1 - d / 0.16) ** 2); }
+	for (const c of CUTS) { if (oneTake(c)) continue; const d = t - c; if (d >= -0.07 && d < 0) g = Math.max(g, 0.55 + d * 5); if (d >= 0 && d < 0.16) g = Math.max(g, 0.8 * (1 - d / 0.16) ** 2); }
 	return g;
 };
 /** How far the count of a layer has got, 0..1. */
