@@ -1,7 +1,7 @@
 import {Composition} from 'remotion';
 import {Briefing} from './Briefing.tsx';
 import {Mission} from './mission/Mission.tsx';
-import {M} from './mission/timeline.ts';
+import {M, PACE} from './mission/timeline.ts';
 import {Search} from './search/Search.tsx';
 import {OUTRO as SEARCH} from './search/timeline.ts';
 import {DURATION, FPS, HEIGHT, OUTRO, WIDTH} from './timeline.ts';
@@ -12,6 +12,6 @@ export const Root = () => (
 		<Composition id="Briefing" {...common} durationInFrames={DURATION * FPS} defaultProps={{ssaa: 2, subframes: 12, hud: true, site: 'tsujido' as const}} />
 		<Composition id="Campus" {...common} durationInFrames={OUTRO.end * FPS} defaultProps={{ssaa: 2, subframes: 12, hud: true, site: 'campus' as const}} />
 		<Composition id="Search" component={Search} width={WIDTH} height={HEIGHT} fps={FPS} durationInFrames={SEARCH.end * FPS} defaultProps={{ssaa: 2, subframes: 12, hud: true}} />
-		<Composition id="Mission" component={Mission} width={WIDTH} height={HEIGHT} fps={FPS} durationInFrames={M.total * FPS} defaultProps={{quality: 'E' as const, ssaa: 2, subframes: 12, hud: true}} />
+		<Composition id="Mission" component={Mission} width={WIDTH} height={HEIGHT} fps={FPS} durationInFrames={Math.floor((M.total * FPS) / PACE)} defaultProps={{quality: 'E' as const, ssaa: 2, subframes: 12, hud: true}} />
 	</>
 );

@@ -40,7 +40,7 @@ export const StationHud = ({site}: {site: Site}) => {
 	const cam = useMemo(() => new THREE.PerspectiveCamera(40, WIDTH / HEIGHT, 0.1, 7000), []), pose = stationPose(T + 0.2 / FPS);
 	applyPose(cam, pose);
 	const project = makeProjector(cam), dir = pose.target.clone().sub(pose.pos).normalize(), [la, lo] = latLon(site.lat, site.lon, pose.pos.x, pose.pos.z), g = briefGlitch(T);
-	const vis = (at: number) => (at < 1 ? 1 : 0) * (g > 0.5 && frame % 2 ? 0.55 : 1), spot = (p: THREE.Vector3) => project(p.x, p.y, p.z);
+	const vis = (at: number) => (at < 1 ? 1 : 0) * (g > 0.5 && Math.floor(frame) % 2 ? 0.55 : 1), spot = (p: THREE.Vector3) => project(p.x, p.y, p.z);
 	const floor = pose.pos.y > UP + 0.6 ? 'GATES' : t < AT.top ? 'PLATFORM' : 'STREET', at = t < AT.foot ? 0 : t < AT.corner ? AT.foot : AT.corner;
 	const rows: [string, string][] = [['LAT', la], ['LON', lo], ['FLOOR', floor], ['SPEED', `${(speed(T) * 3.6).toFixed(0)} km/h`]];
 	return (

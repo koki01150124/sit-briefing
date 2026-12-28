@@ -44,8 +44,8 @@ export const contours = (r: Relief) => {
 /** uLand = radius that is drawn, strength. The layers come one after the other, from the bottom of the valley up. */
 const show = common + fromGlsl + /* glsl */ `
 uniform vec2 uLand; uniform float uTown;
-float seen(vec3 p, float k){ float r = length(p.xz); return step(fromHere(p.xz), uLand.x-k*420.0)*(1.0-smoothstep(1500.0,2250.0,r))*uTown*uLand.y; }
-float fresh(vec3 p, float k){ float d = uLand.x-k*420.0-fromHere(p.xz); return exp(-max(d,0.0)/90.0)*step(uLand.x,1e5); }
+float seen(vec3 p, float k){ float r = length(p.xz); return step(fromHere(p.xz)+0.6*abs(p.y), uLand.x-k*420.0)*(1.0-smoothstep(1500.0,2250.0,r))*uTown*uLand.y; }
+float fresh(vec3 p, float k){ float d = uLand.x-k*420.0-fromHere(p.xz)-0.6*abs(p.y); return exp(-max(d,0.0)/90.0)*step(uLand.x,1e5); }
 `;
 export const contourVert = common + /* glsl */ `
 attribute vec3 aA, aB; attribute vec2 aM; uniform vec2 uRes; uniform float uPx, uRelief; varying vec3 vP; varying float vS, vW, vK, vB;

@@ -1,17 +1,51 @@
-/** The film opens on the three logos on black: faded in together, faded out together. */
-import {Img, staticFile, useCurrentFrame} from 'remotion';
-import {FPS, HEIGHT, WIDTH, ramp, smooth} from '../timeline.ts';
+/** The film opens on the three logos, faded in together over the first rails. They leave as a signal that is lost: rows slip, colours part, cells drop out into static. Black counts as nothing: the canvas is laid over the picture. */
+import {useLayoutEffect, useRef, useState} from 'react';
+import {cancelRender, continueRender, delayRender, staticFile, useCurrentFrame} from 'remotion';
+import {FPS, HEIGHT, WIDTH, clamp01, lerp, ramp, smooth} from '../timeline.ts';
 import {M} from './timeline.ts';
 
-/** Size of public/logo/lockup.png. */
-const W = 1107, H = 142;
+/** Size of public/logo/lockup.png, room for the static round it, size of a cell: it is lost in short pieces of a line, four cells long. */
+const LW = 1107, LH = 142, PX = 300, PY = 210, W = LW + PX * 2, H = LH + PY * 2, CELL = 3;
+const hash = (a: number, b: number, c: number) => { let h = Math.imul(a, 374761393) ^ Math.imul(b, 668265263) ^ Math.imul(c, 2147483647); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
+
+const draw = (g: CanvasRenderingContext2D, src: Uint8ClampedArray, T: number, frame: number) => {
+	const im = g.createImageData(W, H), d = im.data, two = Math.floor(frame + 1e-3) >> 1, k = ramp(T, M.logoOut, M.logoGone);
+	const shown = smooth(ramp(T, M.logo, M.logo + 0.2));
+	/** One colour of the logos, lifted off the compression noise of the picture. */
+	const at = (x: number, y: number, c: number) => (x < 0 || y < 0 || x >= LW || y >= LH ? 0 : Math.max(0, (src[(y * LW + x) * 4 + c] * 0.94 - 128) * 1.3 + 128) * shown);
+	for (let y = 0; y < H; y++) {
+		// bands of rows slip sideways, more of them and further as the signal goes
+		const band = Math.floor((y + hash(two, 1, 5) * 14) / 9), slip = hash(band, two, 1) < k * 1.3 ? Math.round((hash(band, two, 2) - 0.5) * 240 * k ** 1.4) : 0, split = Math.round(k * 9 * (0.4 + hash(band, two, 3)));
+		for (let x = 0; x < W; x++) {
+			const lx = x - PX - slip, ly = y - PY, i = (y * W + x) * 4, cx = Math.floor(x / (CELL * 4)), cy = Math.floor(y / CELL);
+			let r = at(lx - split, ly, 0), v = at(lx, ly, 1), b = at(lx + split, ly, 2);
+			if (k > 0) {
+				// a cell is lost for good at its own moment; what is left flickers
+				const life = hash(cx, cy, 11), left = clamp01((life * 0.85 + 0.2 - k) / 0.08), f = left * lerp(1, 0.45 + 0.9 * hash(cx, cy, two + 20), Math.min(1, k * 2));
+				r *= f; v *= f; b *= f;
+				// static round the logos, thinning out with the distance; strongest half way, gone at the end
+				const ex = Math.max(0, Math.abs(x - W / 2) - LW * 0.36) / 110, ey = (y - H / 2) / 34, s = Math.sin(Math.PI * k) * Math.exp(-(ex * ex + ey * ey) / 2);
+				if (hash(cx, cy, two + 900) < 0.13 * s) { const n = 40 + 170 * hash(cx, cy, two + 1800); r += n * 0.92; v += n * 0.96; b += n; }
+			}
+			d[i] = r; d[i + 1] = v; d[i + 2] = b; d[i + 3] = 255;
+		}
+	}
+	g.putImageData(im, 0, 0);
+};
 
 export const Logos = () => {
-	const T = useCurrentFrame() / FPS, shown = smooth(ramp(T, M.logo, M.logo + 0.6)) * (1 - smooth(ramp(T, M.logoOut, M.city)));
+	const frame = useCurrentFrame(), T = frame / FPS, canvas = useRef<HTMLCanvasElement>(null), [src, setSrc] = useState<Uint8ClampedArray | null>(null), [handle] = useState(() => delayRender('logos'));
+	useLayoutEffect(() => {
+		const img = new Image();
+		img.onload = () => { const c = document.createElement('canvas'); c.width = LW; c.height = LH; const g = c.getContext('2d')!; g.drawImage(img, 0, 0); setSrc(g.getImageData(0, 0, LW, LH).data); };
+		img.onerror = () => cancelRender(new Error('logo/lockup.png not found'));
+		img.src = staticFile('logo/lockup.png');
+		return () => continueRender(handle);
+	}, [handle]);
+	useLayoutEffect(() => { if (src) { draw(canvas.current!.getContext('2d')!, src, T, frame); continueRender(handle); } });
 	return (
 		<div style={{position: 'absolute', inset: 0, mixBlendMode: 'screen'}}>
-			{/* the picture has a black ground: only the marks are laid over the picture; the filter keeps its compression noise out */}
-			<Img src={staticFile('logo/lockup.png')} style={{position: 'absolute', left: (WIDTH - W) / 2, top: (HEIGHT - H) / 2, width: W, height: H, opacity: shown, filter: 'brightness(0.94) contrast(1.3)'}} />
+			<canvas ref={canvas} width={W} height={H} style={{position: 'absolute', left: (WIDTH - W) / 2, top: (HEIGHT - H) / 2}} />
 		</div>
 	);
 };

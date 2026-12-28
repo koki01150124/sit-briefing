@@ -4,11 +4,12 @@
  */
 import * as THREE from 'three';
 import {lineGeometry} from '../scene/city.ts';
+import {PACE} from '../mission/timeline.ts';
 import {common} from '../scene/shaders.ts';
 import {fromGlsl} from './transfer.ts';
 
 /** Readings per second; four frames of film each, so that no reading falls inside a frame. */
-const RATE = 7.5;
+const RATE = 7.5 / PACE;
 export const reading = (T: number) => Math.floor(T * RATE + 1e-3) / RATE;
 /** Metres in whole steps. */
 export const hop = (s: number, step: number) => (Math.floor(s / step) + 0.5) * step;

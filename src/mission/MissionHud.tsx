@@ -2,54 +2,18 @@
 import {useMemo} from 'react';
 import {useCurrentFrame} from 'remotion';
 import * as THREE from 'three';
-import {Abs, Callout, Chrome, DIM, HAIR, HOT, INK, M as EDGE, blinkIn, makeProjector, pad, typed} from '../hud/Hud.tsx';
+import {Abs, Callout, Chrome, DIM, HAIR, HOT, INK, M as EDGE, blinkIn, makeProjector, pad} from '../hud/Hud.tsx';
 import {COND, MONO} from '../hud/fonts.ts';
 import {applyPose} from '../scene/camera.ts';
 import type {CityData} from '../scene/city.ts';
 import {STATION} from '../search/ride.ts';
 import {along, mark} from '../search/route.ts';
 import {type Site, latLon} from '../sites/types.ts';
-import {FPS, HEIGHT, WIDTH, easeOut, lerp, ramp} from '../timeline.ts';
-import {briefGlitch, briefPose, layerAt} from './brief.ts';
+import {FPS, HEIGHT, WIDTH, easeOut, ramp} from '../timeline.ts';
+import {briefGlitch, briefPose} from './brief.ts';
 import {M} from './timeline.ts';
 
 export type Routes = {m: number; p: number[]}[];
-const length = (p: number[]) => { let s = 0; for (let i = 2; i < p.length; i += 2) s += Math.hypot(p[i] - p[i - 2], p[i + 1] - p[i - 1]); return s; };
-
-/** Big words with a colour fringe that settles. */
-export const Title = ({t, at, small, big, sub, size = 150}: {t: number; at: number; small: string; big: string; sub: string; size?: number}) => {
-	const k = easeOut(ramp(t, at, at + 0.5)), f = 2 + 16 * (1 - k);
-	return (
-		<div style={{position: 'absolute', left: 0, right: 0, top: 372, textAlign: 'center', opacity: blinkIn(t, at)}}>
-			<div style={{fontFamily: COND, fontWeight: 600, fontSize: 34, lineHeight: '44px', letterSpacing: '0.3em', marginRight: '-0.3em', color: HOT}}>{typed(small, t, at + 0.1, 40)}</div>
-			<div style={{fontFamily: COND, fontWeight: 600, fontSize: size, lineHeight: `${size * 1.08}px`, letterSpacing: `${lerp(0.3, 0.08, k)}em`, marginRight: `${-lerp(0.3, 0.08, k)}em`, color: '#eef4fd', textShadow: `${-f}px 0 0 rgba(255,60,40,0.55), ${f}px 0 0 rgba(40,140,255,0.55), 0 0 34px rgba(0,0,0,0.9)`}}>{big}</div>
-			<div style={{width: 900 * k, height: 2, background: HAIR, margin: '14px auto'}} />
-			<div style={{fontFamily: COND, fontWeight: 500, fontSize: 30, lineHeight: '44px', letterSpacing: '0.16em', color: INK}}>{typed(sub, t, at + 0.25, 40)}</div>
-		</div>
-	);
-};
-
-const Layers = ({t, data}: {t: number; data: CityData}) => {
-	const total = useMemo(() => [data.roads.reduce((s, r) => s + length(r.p), 0) / 1000, data.rails.reduce((s, r) => s + length(r), 0) / 1000, data.buildings.length, length(data.coast!) / 1000], [data]);
-	const rows: [string, number, number, string][] = [['ROADS', M.roads, 1, ' km'], ['RAIL TRACK', M.rails, 1, ' km'], ['BUILDINGS', M.build, 0, ''], ['COASTLINE', M.coast, 1, ' km']];
-	const all = rows.reduce((s, r) => s + layerAt(t, r[1]), 0) / rows.length, out = 1 - ramp(t, M.dive - 0.1, M.dive + 0.15);
-	return (
-		<Abs style={{left: EDGE, top: 168, width: 430, opacity: blinkIn(t, M.map + 0.1) * out}}>
-			<div style={{position: 'absolute', inset: '-10px -16px -14px', background: 'rgba(2,5,10,0.62)', zIndex: -1}} />
-			<div style={{fontFamily: MONO, fontWeight: 500, fontSize: 84, lineHeight: '88px', color: INK}}>{pad(all * 100, 3)}<span style={{fontSize: 30, color: DIM}}> %</span></div>
-			<div style={{height: 3, background: HAIR, margin: '6px 0 14px'}}><div style={{width: `${all * 100}%`, height: 3, background: HOT}} /></div>
-			{rows.map(([en, at, d, unit], i) => {
-				const k = layerAt(t, at), on = t >= at, busy = on && k < 1;
-				return (
-					<div key={en} style={{display: 'flex', alignItems: 'baseline', whiteSpace: 'nowrap', lineHeight: '42px', color: busy ? HOT : on ? INK : DIM, opacity: on ? 1 : 0.5}}>
-						<span style={{fontFamily: COND, fontWeight: 500, fontSize: 27, letterSpacing: '0.05em', width: 242}}>{en}</span>
-						<span style={{fontFamily: MONO, fontWeight: 500, fontSize: 25, width: 188, textAlign: 'right'}}>{on ? (total[i] * k).toLocaleString('en-US', {minimumFractionDigits: d, maximumFractionDigits: d}) + unit : '--'}</span>
-					</div>
-				);
-			})}
-		</Abs>
-	);
-};
 
 const Choice = ({t, routes}: {t: number; routes: Routes}) => {
 	const rows = [{n: 'ROUTE 1', m: mark('gate'), at: M.routes + 0.2, hot: true}, ...routes.map((r, i) => ({n: `ROUTE ${i + 2}`, m: r.m, at: M.routes + 0.5 + i * 0.3, hot: false}))];
@@ -78,15 +42,13 @@ export const MissionHud = ({data, site, routes}: {data: CityData; site: Site; ro
 	const cam = useMemo(() => new THREE.PerspectiveCamera(40, WIDTH / HEIGHT, 1, 7000), []), pose = briefPose(t + 0.2 / FPS);
 	applyPose(cam, pose);
 	const project = makeProjector(cam), dir = pose.target.clone().sub(pose.pos).normalize(), [la, lo] = latLon(site.lat, site.lon, pose.pos.x, pose.pos.z);
-	const g = briefGlitch(t), vis = (at: number) => blinkIn(t, at) * (g > 0.5 && frame % 2 ? 0.55 : 1);
+	const g = briefGlitch(t), vis = (at: number) => blinkIn(t, at) * (g > 0.5 && Math.floor(frame) % 2 ? 0.55 : 1);
 	const rows: [string, string][] = [['LAT', la], ['LON', lo], ['ALT', `${pose.pos.y.toFixed(1)} m`], ['PITCH', `${((Math.asin(dir.y) * 180) / Math.PI).toFixed(1)}°`]];
 	const name = t < M.map ? 'ARRIVAL' : t < M.routes ? 'DATA LAYERS' : t < M.dive ? 'ROUTE SELECT' : 'DESCENT', at = t < M.map ? M.title : t < M.routes ? M.map : t < M.dive ? M.routes : M.dive;
 	const [mx, mz] = along(mark('gate') * 0.55), top = t < M.dive;
 	return (
 		<div style={{position: 'absolute', inset: 0, transform: `translateX(${g > 0.05 ? Math.sin(frame * 91.7) * g * 14 : 0}px)`, color: INK, fontVariantNumeric: 'tabular-nums', textShadow: '0 0 6px rgba(0,0,0,0.9), 0 0 2px rgba(0,0,0,0.9)'}}>
-			<Chrome t={t} frame={frame} site={t < M.choose ? {...site, title: {jp: 'TSUJIDO', en: 'TSUJIDO', jpSize: 40}} : site} shot={t < M.map ? 1 : t < M.routes ? 2 : t < M.dive ? 3 : 4} name={name} nameAt={at} hdg={(Math.atan2(dir.x, -dir.z) * 180) / Math.PI} rows={rows} vis={vis} cross={false} />
-			{t < M.map ? <Title t={t} at={M.title} small="TRACKED TO" big="TSUJIDO" sub="TSUJIDO STATION, FUJISAWA, KANAGAWA" /> : null}
-			{t >= M.map ? <Layers t={t} data={data} /> : null}
+			<Chrome t={t} frame={frame} site={site} shot={t < M.map ? 1 : t < M.routes ? 2 : t < M.dive ? 3 : 4} name={name} nameAt={at} hdg={(Math.atan2(dir.x, -dir.z) * 180) / Math.PI} rows={rows} vis={vis} cross={false} />
 			{t >= M.routes ? <Choice t={t} routes={routes} /> : null}
 			{t >= M.map && top ? <>
 				<Callout t={t} at={M.choose + 0.05} p={project(0, 18, 0)} dx={150} dy={-130} jp="SHONAN INST. OF TECHNOLOGY" en="DESTINATION" hot={t >= M.choose} />

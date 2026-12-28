@@ -15,15 +15,21 @@ export const MAP = [M.search + 0.5, M.search + 1.5, M.found];
 export const LENS = [M.acquire + 0.25, M.acquire + 0.5, M.target], LOOK = [M.xray, M.xray + 0.25];
 export const STEPS = [...DOWN, ...FIND, ...OUT, ...MAP, ...LENS, ...LOOK].sort((a, b) => a - b);
 
+/** More of them, on another way to Tsujido (approach/transit.ts). */
+export const jumps: number[] & {clear?: number} = [];
 const E = 1e-6;
+/** The next moment at which the picture may jump: the shutter closes before it. */
+const CUTS = [...Object.values(M).flat(), ...STEPS].sort((a, b) => a - b);
+export const nextCut = (T: number) => Math.min(CUTS.find((c) => c > T + E) ?? Infinity, jumps.find((c) => c > T + E) ?? Infinity);
 /** How many of the jumps have been made. */
 export const taken = (T: number, list: number[]) => list.filter((s) => T >= s - E).length;
 /** Seconds from the jump until the line is at the foot of the frame. */
 export const HOLD = 0.06, CLEAR = 0.3;
 /** What the final pass needs: how far down the line is (0..1), how strong the noise is, a number that changes every second frame. */
 export const zoomState = (T: number, frame: number) => {
-	const at = STEPS.findLast((s) => T >= s - E), age = at === undefined ? 9 : T - at;
-	return {line: ramp(age, HOLD, CLEAR), on: age < CLEAR ? 1 : 0, tick: Math.floor(frame / 2) % 97, bend: 0.5 * clamp01(1 - age / 0.1)};
+	const last = (l: number[]) => l.findLast((s) => T >= s - E) ?? -1, at = Math.max(last(STEPS), last(jumps)), age = at < 0 ? 9 : T - at;
+	const clear = last(jumps) >= last(STEPS) ? jumps.clear ?? CLEAR : CLEAR;
+	return {line: ramp(age, HOLD * clear / CLEAR, clear), on: age < clear ? 1 : 0, tick: Math.floor(frame / 2) % 97, bend: 0.5 * clamp01(1 - age / 0.1)};
 };
 
 /** Final pass of the long film with the step in it. uStep = line, on, tick. */
@@ -41,7 +47,7 @@ export const patchZoom = (f: string) => {
     col = (g(u)+g(u+e)+g(u-e)+g(u+vec2(e.x,-e.y))+g(u+vec2(-e.x,e.y)))*0.25;       // one colour per block, thin lines survive
     col *= mix(1.0, 0.45, step(h(floor(q/vec2(4.0,2.0))+uStep.z*5.3), 0.12));
     float n = h(floor(gl_FragCoord.xy/vec2(3.0,2.0))+uStep.z*11.0);
-    col = col*(0.86+0.28*n) + vec3(0.62,0.78,1.0)*(0.002+0.009*n*n*n) + vec3(1.0,0.235,0.035)*0.07*step(0.994, h(q*1.3+uStep.z*2.1));
+    col = col*(0.86+0.28*n) + vec3(0.62,0.78,1.0)*(0.002+0.009*n*n*n) + vec3(0.62,0.78,1.0)*0.07*step(0.994, h(q*1.3+uStep.z*2.1));
   }
   if(uStep.y>0.5){ float d = vUv.y-(1.0-uStep.x); // the line, and what it has just written still glowing
     col += vec3(1.0,0.42,0.16)*(1.1*exp(-abs(d)*res.y/2.2) + 0.10*exp(-max(d,0.0)*22.0)*step(0.0,d))*step(0.001,uStep.x)*(1.0-step(0.999,uStep.x)); }

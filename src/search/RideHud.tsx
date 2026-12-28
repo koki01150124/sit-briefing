@@ -113,7 +113,7 @@ export const RideHud = ({data, site}: {data: CityData; site: Site}) => {
 	const project = makeProjector(cam), dir = pose.target.clone().sub(pose.pos).normalize();
 	const up = new THREE.Vector3(0, 1, 0).applyQuaternion(cam.quaternion), flat = Math.abs(dir.y) > 0.995 ? up : dir;
 	const [la, lo] = latLon(site.lat, site.lon, pose.pos.x, pose.pos.z);
-	const g = rideGlitch(t), vis = (at: number) => blinkIn(t, at) * (g > 0.25 && frame % 2 ? 0.6 : 1);
+	const g = rideGlitch(t), vis = (at: number) => blinkIn(t, at) * (g > 0.25 && Math.floor(frame) % 2 ? 0.6 : 1);
 	const i = CHECKS.findLastIndex((c) => t >= c.at - 0.04), film = useContext(FilmClock), kmh = speedAt(t) * 3.6 * (film?.rate ?? 1), checked = CHECKS.filter((c) => t >= c.at + VERDICT).length;
 	const left = Math.hypot(pose.pos.x - 150, pose.pos.z - 3), bar = clamp01(kmh / (film ? 1100 : 2800));
 	const rows: [string, string][] = [['LAT', la], ['LON', lo], ['ALT', `${pose.pos.y.toFixed(1)} m`], long && spinAt(t) > 0 && spinAt(t) < 1 ? ['ROLL', `${(360 * spinAt(t)).toFixed(0)}°`] : ['PITCH', `${((Math.asin(dir.y) * 180) / Math.PI).toFixed(1)}°`]];

@@ -1,13 +1,15 @@
 /**
  * The railways round Tokyo and the search for the way to Tsujido -> public/data/network.json
- *   node scripts/build-network.ts <N02-24_RailroadSection.geojson> <N02-24_Station.geojson>
+ *   node scripts/build-network.ts <N02-24_RailroadSection.geojson> <N02-24_Station.geojson> <tracks.json>
+ * tracks.json: Overpass, [out:json];way[railway~"^(rail|subway|light_rail|monorail)$"](around:2600,35.6585,139.7013);out tags geom; -> which line the tracks on the ground in Shibuya belong to
  * Source: 国土数値情報 鉄道データ (N02, 2024), https://nlftp.mlit.go.jp/ksj/gml/data/N02/N02-24/N02-24_GML.zip, folder UTF-8.
  */
 import {readFileSync, writeFileSync} from 'node:fs';
 import {LAT, LON} from '../src/approach/geo.ts';
+import {NO_COLOUR, SHONAN_SHINJUKU, TOKAIDO as ORANGE, TOYOKO, YAMANOTE, colourOf} from '../src/approach/linecolours.ts';
 import line from '../src/approach/line.json' with {type: 'json'};
 
-const [railFile, stationFile] = process.argv.slice(2), read = (f: string) => JSON.parse(readFileSync(f, 'utf8')).features as any[];
+const [railFile, stationFile, trackFile] = process.argv.slice(2), read = (f: string) => JSON.parse(readFileSync(f, 'utf8')).features as any[];
 type P = [number, number]; // lon, lat as in the file
 const BOX = [137.9, 34.5, 141.4, 37.3], within = (p: P) => p[0] > BOX[0] && p[0] < BOX[2] && p[1] > BOX[1] && p[1] < BOX[3];
 const MY = 110940, MX = 111320 * Math.cos((35.5 * Math.PI) / 180), metres = (a: P, b: P) => Math.hypot((a[0] - b[0]) * MX, (a[1] - b[1]) * MY), key = (p: P) => p.join();
@@ -44,12 +46,22 @@ const TOKAIDO = '東日本旅客鉄道 東海道線', leg = (a: string, b: strin
 const two = [leg('渋谷', '横浜', '東横線', '東横線'), leg('横浜', '辻堂', TOKAIDO, TOKAIDO)], three = [leg('渋谷', '品川', '山手線', '山手線'), leg('品川', '辻堂', TOKAIDO, TOKAIDO)];
 const thin = (p: P[], tol: number) => { const o = [0]; const go = (a: number, b: number) => { let w = 0, m = -1; const L = metres(p[a], p[b]) || 1, dx = ((p[b][0] - p[a][0]) * MX) / L, dy = ((p[b][1] - p[a][1]) * MY) / L; for (let i = a + 1; i < b; i++) { const d = Math.abs((p[i][0] - p[a][0]) * MX * dy - (p[i][1] - p[a][1]) * MY * dx); if (d > w) { w = d; m = i; } } if (w > tol) { go(a, m); go(m, b); } else o.push(b); }; go(0, p.length - 1); return o; };
 const la = (p: P) => [Number(p[1].toFixed(4)), Number(p[0].toFixed(4))];
-const route = (legs: {way: P[]; m: number}[]) => { const w = legs.flatMap((l) => l.way); return {m: Math.round(legs.reduce((s, l) => s + l.m, 0)), p: thin(w, 40).map((i) => la(w[i]))}; };
-const routes = [{jp: '湘南新宿ライン', change: '直通', m: line.m, p: line.p}, {jp: '東急東横線・東海道線', change: '横浜で乗換', ...route(two)}, {jp: '山手線・東海道線', change: '品川で乗換', ...route(three)}];
+const route = (legs: {way: P[]; m: number}[], c: string[]) => { const w = legs.flatMap((l) => l.way), change = legs[0].way.length; return {c: thin(w, 40).map((i) => c[i < change ? 0 : 1]), m: Math.round(legs.reduce((s, l) => s + l.m, 0)), p: thin(w, 40).map((i) => la(w[i]))}; };
+const routes = [{jp: '湘南新宿ライン', change: '直通', m: line.m, p: line.p, c: line.p.map(() => SHONAN_SHINJUKU)}, {jp: '東急東横線・東海道線', change: '横浜で乗換', ...route(two, [TOYOKO, ORANGE])}, {jp: '山手線・東海道線', change: '品川で乗換', ...route(three, [YAMANOTE, ORANGE])}];
 
 /** 0 JR, 1 private railways, 2 under the streets and the rest */
 const kind = (f: any) => (/旅客鉄道/.test(f.properties.N02_004) ? 0 : /地下鉄|東京都|交通局|モノレール|ゆりかもめ/.test(f.properties.N02_004 + f.properties.N02_003) ? 2 : 1);
-const lines = rails.map((f) => { const g = f.geometry.coordinates as P[], keep = thin(g, 60); return {t: kind(f), p: keep.map((i) => la(g[i])), d: keep.map((i) => Math.round(Math.min(9e6, all.dist.get(key(g[i])) ?? 9e6)))}; });
+/** N02 counts the line of the 埼京線 between Akabane and Omiya as 東北線: it runs west of this border (lat, lon). */
+const WEST = [[35.782, 139.712], [35.80, 139.7], [35.828, 139.676], [35.846, 139.658], [35.859, 139.647], [35.884, 139.634], [35.9, 139.6285]];
+const saikyo = (f: any) => { if (name(f) !== '東日本旅客鉄道 東北線') return false; const g = f.geometry.coordinates as P[], [lo, la] = g[g.length >> 1], i = WEST.findIndex((w) => w[0] > la); return i > 0 && lo < WEST[i - 1][1] + ((WEST[i][1] - WEST[i - 1][1]) * (la - WEST[i - 1][0])) / (WEST[i][0] - WEST[i - 1][0]); };
+const colour = (f: any) => colourOf(saikyo(f) ? 'JR埼京線' : name(f));
+/** Tracks in Shibuya; on the former goods line run the 湘南新宿ライン and the 埼京線. */
+const MX0 = 111320 * Math.cos((LAT * Math.PI) / 180), tracks = (JSON.parse(readFileSync(trackFile, 'utf8')).elements as any[]).filter((e) => e.geometry && e.tags.name).map((e) => {
+	const n = e.tags.name as string, c = /貨物線|埼京線/.test(n) ? SHONAN_SHINJUKU : /中央緩行線/.test(n) ? '#FFD400' : /中央本線/.test(n) ? '#F15A22' : colourOf(` ${n}`);
+	return {c, p: e.geometry.flatMap((q: any) => [Math.round((q.lon - LON) * MX0 * 10) / 10, Math.round(-(q.lat - LAT) * MY * 10) / 10])};
+});
+const lines = rails.map((f) => { const g = f.geometry.coordinates as P[], keep = thin(g, 60); return {t: kind(f), c: colour(f), p: keep.map((i) => la(g[i])), d: keep.map((i) => Math.round(Math.min(9e6, all.dist.get(key(g[i])) ?? 9e6)))}; });
 const stations = [...group.values()].map((g) => { const p = g[0].geometry.coordinates[0]; return [...la(p), Math.round(Math.min(9e6, all.dist.get(key(p)) ?? 9e6))]; });
-writeFileSync('public/data/network.json', JSON.stringify({km: Math.round(total / 1000), names: new Set(rails.map(name)).size, found: Math.round(all.m), lines, stations, routes}));
+writeFileSync('public/data/network.json', JSON.stringify({km: Math.round(total / 1000), names: new Set(rails.map(name)).size, found: Math.round(all.m), lines, stations, routes, tracks}));
+const none = [...new Set(rails.filter((f) => colour(f) === NO_COLOUR).map(name))]; console.log('no colour on record:', none.length, none.join(', '), '| 埼京線', rails.filter(saikyo).length, '| tracks without', tracks.filter((t) => t.c === NO_COLOUR).length, 'of', tracks.length);
 console.log({sections: lines.length, points: lines.reduce((s, l) => s + l.p.length, 0), stations: stations.length, km: Math.round(total / 1000), names: new Set(rails.map(name)).size, found: Math.round(all.m), reachedBeforeFound: stations.filter((s) => s[2] <= all.m).length}, routes.map((r) => [r.jp, r.m, r.p.length]), 'shibuya', LAT, LON);

@@ -1,19 +1,35 @@
 /**
  * Two scans for everything in Shibuya. Behind the first a surface is a crowd of points that are still being sent: they sit a
  * little off, change every other frame, whole packets are missing. The second one lays the finished surface over them.
- * They run from FROM, at the lower edge of the picture, away from the camera. uPass = how far the two have come (metres from there; they climb the walls as well), uTick = changes every second frame.
+ * THE RULE FOR EVERY SCAN, at every scale: it starts in one point and runs over the surface of things. Its front lies where the way
+ * over the surface is equally long: along the ground, up and down the land, up the wall from its foot, on over the roof. Never a shape laid over the picture.
+ * uPass = how long the way of the two scans is by now, uBand = metres that still glow behind them, uUp = weight of a metre of wall, uTick = changes every second frame.
  */
-/** East, south of the station: where the scans start. */
-export const FROM: [number, number] = [291, 409];
+/** Under the camera at the moment the assembly starts (path.ts, `over`): the point where the scans of the assembly start, so that they run into the picture at its lower edge and away to the horizon. */
+export const FROM: [number, number] = [212, 742];
 export const fromHere = (x: number, z: number) => Math.hypot(x - FROM[0], z - FROM[1]);
 export const fromGlsl = `float fromHere(vec2 p){ return length(p-vec2(${FROM[0].toFixed(1)},${FROM[1].toFixed(1)})); }\n`;
 /** For vertex and fragment shaders alike. */
 export const passGlsl = fromGlsl + /* glsl */ `
-uniform vec2 uPass; uniform float uTick;
-float reachOf(vec3 p, float y){ return fromHere(p.xz)+0.7*max(y,0.0); }
+uniform vec2 uPass; uniform float uTick, uBand, uUp;
+// the way over the surface to p, which lies y over the ground: along the land and up what stands on it
+float wayTo(float flat_, vec3 p, float y, float up){ return flat_+0.6*abs(p.y-y)+up*max(y,0.0); }
+float reachOf(vec3 p, float y){ return wayTo(fromHere(p.xz),p,y,uUp); }
 float behind(float f, float d, float w){ return step(d,f)*exp(-max(f-d,0.0)/w)*step(f,1e5); }
 `;
-export const transferGlsl = passGlsl + /* glsl */ `
+/** One more scan over what already stands. uWave = where it starts (x, z), length of its way, metres that glow behind it; uWaveK = strength, weight of a metre of wall. m = metres on the surface. */
+export const waveGlsl = /* glsl */ `
+uniform vec4 uWave; uniform vec2 uWaveK;
+vec3 wave(vec3 p, float y, vec2 m){
+  float d = wayTo(length(p.xz-uWave.xy),p,y,uWaveK.y), px = clamp(fwidth(d),1e-3,uWave.w), pm = max(max(fwidth(m.x),fwidth(m.y)),1e-4), x = uWave.z-d, b = uWave.w;
+  if(uWaveK.x<=0.0 || x<-px*2.0) return vec3(0.0);
+  float w = max(px*1.2,b*0.018), line = 1.0-smoothstep(w*0.5,w*1.5,abs(x)), tail = step(0.0,x)*exp(-x/b);
+  float s = b*0.16, q = abs(fract(x/s)-0.5)*s, iso = smoothstep(s*0.5-max(px*1.4,s*0.10),s*0.5,q)*(1.0-smoothstep(0.18,0.45,px/s)); // rings of equal way
+  float c = b*0.045; vec2 g = fract(m/c)-0.5; float dots = (1.0-smoothstep(0.10,0.10+max(pm/c,0.10),length(g)))*(1.0-smoothstep(0.15,0.4,pm/c)); // the points at which it reads
+  return (vec3(1.0,0.46,0.18)*line*1.5 + HOT*tail*(0.13+0.75*iso+1.1*dots))*uWaveK.x;
+}
+`;
+export const transferGlsl = passGlsl + waveGlsl + /* glsl */ `
 // m = metres on the surface, px = metres of it in a pixel, k = 0 just sent .. 1 nearly there; x = the point, y = whether it is a hot one
 vec2 cloud(vec2 m, float px, float k){
   float cell = max(0.7, exp2(ceil(log2(max(px,1e-3)*4.2)))); vec2 g = m/cell, id = floor(g);
@@ -24,10 +40,10 @@ vec2 cloud(vec2 m, float px, float k){
 }
 vec3 sent(vec2 m, float r, float lum){
   float px = max(length(dFdx(m)),length(dFdy(m))), k = clamp((uPass.x-r)/420.0,0.0,1.0); vec2 c = cloud(m,px,k);
-  return (LINE*0.42*lum*(1.0-c.y) + HOT*1.5*c.y)*c.x + HOT*behind(uPass.x,r,16.0)*(0.10+1.6*c.x);
+  return (LINE*0.42*lum*(1.0-c.y) + HOT*1.5*c.y)*c.x + HOT*behind(uPass.x,r,uBand)*(0.16+1.6*c.x);
 }
 // the edge of the second scan
-vec3 settle(float r){ float px = max(fwidth(r),1e-3); return px>40.0 ? vec3(0.0) : vec3(1.0,0.42,0.16)*behind(uPass.y,r,max(2.0,px*1.6))*0.8 + HOT*behind(uPass.y,r,24.0)*0.035; }
+vec3 settle(float r){ float px = max(fwidth(r),1e-3); return px>40.0 ? vec3(0.0) : vec3(1.0,0.42,0.16)*behind(uPass.y,r,max(2.0,px*1.6))*0.8 + HOT*behind(uPass.y,r,uBand*0.7)*0.07; }
 `;
 /** Cars, buses and trains: boxes; uHalf = half their size. */
 export const boxVert = (common: string) => common + /* glsl */ `
@@ -36,7 +52,7 @@ void main(){ vL = position*uHalf; vN = normal; vS = float(gl_InstanceID); vec4 w
 export const boxFrag = (common: string) => common + transferGlsl + /* glsl */ `
 uniform vec3 uHalf; uniform float uTown, uKindOf; varying vec3 vP, vL, vN; varying float vS;
 void main(){
-  float r = fromHere(vP.xz); if(r>uPass.x) discard;
+  float r = reachOf(vP,0.0); if(r>uPass.x) discard;
   vec3 an = abs(vN), e = uHalf-abs(vL), fw = max(fwidth(vL),1e-4)*1.1, q = 1.0-smoothstep(fw*0.5,fw*1.6,e);
   float edge = max(max(q.x*(1.0-an.x),q.y*(1.0-an.y)),q.z*(1.0-an.z)), px = max(fw.x,fw.z); vec3 c;
   if(r>uPass.y){

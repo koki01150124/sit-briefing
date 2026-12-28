@@ -187,7 +187,7 @@ const Lock = ({t, project, target}: {t: number; project: (x: number, y: number, 
 
 /** What every shot shares: gradients, corners, title, compass, clock, camera readout, credit. */
 /** Set by a film that runs its scenes on a stretched clock: the real frame, and how fast the inner clock runs. */
-export const FilmClock = createContext<{frame: number; rate: number; cam: number; note?: string} | null>(null);
+export const FilmClock = createContext<{frame: number; rate: number; cam: number} | null>(null);
 const Timecode = ({t, frame}: {t: number; frame: number}) => {
 	const c = useContext(FilmClock), f = c ? c.frame : frame, s = c ? f / FPS : t;
 	return (
@@ -198,7 +198,18 @@ const Timecode = ({t, frame}: {t: number; frame: number}) => {
 	);
 };
 const Cam = ({shot}: {shot: number}) => <>{pad(shot + (useContext(FilmClock)?.cam ?? 0), 2)}</>;
-const Note = () => { const n = useContext(FilmClock)?.note; return n ? <div style={{fontFamily: MONO, fontWeight: 500, fontSize: 24, lineHeight: '36px', color: '#fff', marginTop: 10, whiteSpace: 'nowrap'}}>{n}</div> : null; };
+/** Name of the place, top left; the long film keeps that corner empty. */
+const Place = ({t, site, opacity}: {t: number; site: Site; opacity: number}) => useContext(FilmClock) ? null : (
+		<Abs style={{left: M, top: 46, opacity}}>
+			<div style={{display: 'flex', alignItems: 'center', gap: 18}}>
+				<Native><div style={{fontFamily: JP, fontWeight: 500, fontSize: site.title.jpSize, lineHeight: '58px', letterSpacing: '0.06em', whiteSpace: 'nowrap'}}>{site.title.jp}</div></Native>
+				<div>
+					<div style={{fontFamily: COND, fontWeight: 600, fontSize: site.title.en.length > 12 ? 23 : 28, lineHeight: '30px', letterSpacing: site.title.en.length > 12 ? '0.02em' : '0.05em', whiteSpace: 'nowrap'}}>{typed(site.title.en, t, 0.3, Math.max(30, site.title.en.length * 4))}</div>
+					<div style={{fontFamily: COND, fontWeight: 500, fontSize: 19, lineHeight: '24px', color: DIM, letterSpacing: '0.03em'}}>{typed('Urban surveillance briefing', t, 0.45, 50)}</div>
+				</div>
+			</div>
+		</Abs>
+);
 
 /** The name in Japanese stands beside the English one, except in the film that has none. */
 const Native = ({children}: {children: ReactNode}) => (useContext(HudLook) ? null : <>{children}</>);
@@ -214,16 +225,7 @@ export const Chrome = ({t, frame, site, shot, name, nameAt, hdg, rows, vis, cros
 				{cross ? <path d={`M${WIDTH / 2 - 26} 540h14M${WIDTH / 2 + 12} 540h14M960 514v14M960 552v14`} stroke={INK} strokeOpacity={0.6} strokeWidth={1.5} /> : null}
 			</svg>
 
-			<Abs style={{left: M, top: 46, opacity: vis(0.2)}}>
-				<div style={{display: 'flex', alignItems: 'center', gap: 18}}>
-					<Native><div style={{fontFamily: JP, fontWeight: 500, fontSize: site.title.jpSize, lineHeight: '58px', letterSpacing: '0.06em', whiteSpace: 'nowrap'}}>{site.title.jp}</div></Native>
-					<div>
-						<div style={{fontFamily: COND, fontWeight: 600, fontSize: site.title.en.length > 12 ? 23 : 28, lineHeight: '30px', letterSpacing: site.title.en.length > 12 ? '0.02em' : '0.05em', whiteSpace: 'nowrap'}}>{typed(site.title.en, t, 0.3, Math.max(30, site.title.en.length * 4))}</div>
-						<div style={{fontFamily: COND, fontWeight: 500, fontSize: 19, lineHeight: '24px', color: DIM, letterSpacing: '0.03em'}}>{typed('Urban surveillance briefing', t, 0.45, 50)}</div>
-					</div>
-				</div>
-				<Note />
-			</Abs>
+			<Place t={t} site={site} opacity={vis(0.2)} />
 
 			<Abs style={{left: WIDTH / 2 - 260, top: 56, transformOrigin: 'center top', opacity: vis(0.4)}}><HeadingTape hdg={hdg} /></Abs>
 

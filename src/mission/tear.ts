@@ -23,7 +23,7 @@ export const TEARS: Tear[] = (() => {
 })();
 
 export type Strip = {y: number; h: number; dx: number; fringe: number};
-export type Streak = {y: number; h: number; x: number; w: number; hot: boolean};
+export type Streak = {y: number; h: number; x: number; w: number};
 const LEFT = [1, 0.85, 0.5, 0.22, 0.1];
 /** Strips and streaks of this frame, or nothing. */
 export const tearAt = (frame: number): {strips: Strip[]; streaks: Streak[]} | null => {
@@ -39,7 +39,7 @@ export const tearAt = (frame: number): {strips: Strip[]; streaks: Streak[]} | nu
 	}
 	for (let j = 0, n = big ? 3 : 1; j < n; j++) {
 		const w = 260 + s() * 760, y = Math.round(s() * 1070), h = s() < 0.7 ? 2 : 4, k = (i + 0.3 + s() * 0.8) / 4.2, x = -w + (1920 + w) * k;
-		if (k < 1) streaks.push({y, h, w, x: q.dir > 0 ? x : 1920 - x - w, hot: s() < 0.35});
+		if (k < 1) streaks.push({y, h, w, x: q.dir > 0 ? x : 1920 - x - w});
 	}
 	return {strips, streaks};
 };

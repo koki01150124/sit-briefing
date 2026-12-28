@@ -3,7 +3,7 @@
  *   node scripts/build-audio.ts          -> public/audio/mix.wav         (12 s, station version)
  *   node scripts/build-audio.ts campus   -> public/audio/mix-campus.wav  (15 s, with voice-over and logo card)
  *   node scripts/build-audio.ts search   -> public/audio/mix-search.wav  (21 s, station -> campus -> Building 1)
- *   node scripts/build-audio.ts mission  -> public/audio/mix-mission.wav (109 s, the long film: the search sounds on a stretched clock and more)
+ *   node scripts/build-audio.ts mission  -> public/audio/mix-mission-beat.wav (109 s, the earlier sound of the long film, now scripts/build-score.ts: the search sounds on a stretched clock and more)
  */
 import {readFileSync, writeFileSync} from 'node:fs';
 import * as campusVoice from '../src/narration.ts';
@@ -451,5 +451,5 @@ const buf = Buffer.alloc(44 + N * 4);
 buf.write('RIFF', 0); buf.writeUInt32LE(36 + N * 4, 4); buf.write('WAVEfmt ', 8); buf.writeUInt32LE(16, 16); buf.writeUInt16LE(1, 20); buf.writeUInt16LE(2, 22);
 buf.writeUInt32LE(SR, 24); buf.writeUInt32LE(SR * 4, 28); buf.writeUInt16LE(4, 32); buf.writeUInt16LE(16, 34); buf.write('data', 36); buf.writeUInt32LE(N * 4, 40);
 for (let i = 0; i < N; i++) for (const c of [0, 1]) buf.writeInt16LE(Math.round(out[c][i] * gain * 32767), 44 + i * 4 + c * 2);
-writeFileSync(`public/audio/${MISSION ? 'mix-mission' : SEARCH ? 'mix-search' : CAMPUS ? 'mix-campus' : 'mix'}.wav`, buf);
+writeFileSync(`public/audio/${MISSION ? 'mix-mission-beat' : SEARCH ? 'mix-search' : CAMPUS ? 'mix-campus' : 'mix'}.wav`, buf);
 console.log('mix.wav', {peakBeforeNormalise: peak.toFixed(3)});

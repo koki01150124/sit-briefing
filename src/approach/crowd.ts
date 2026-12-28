@@ -59,18 +59,17 @@ export const SIZE = 0.34;
 /** Height of their pins. */
 export const TALL = 1.75;
 
-/** The check of everybody there: a ring from the middle of the crossing. */
-const REACH = 62, SWEEP = M.absent - 0.35 - M.sweep;
+/** The check of everybody there: a scan from the middle of the crossing, over the street and up the walls round it (transfer.ts). */
+const REACH = 160, SWEEP = M.absent - 0.35 - M.sweep;
 export const checkRing = (T: number) => REACH * ramp(T, M.sweep, M.sweep + SWEEP) ** 1.15;
 export const checkedAt = WALK.map((_, i) => { const q = walkerAt(i, M.sweep + SWEEP * 0.4); return M.sweep + SWEEP * Math.min(1, Math.hypot(q.x - CENTRE[0], q.z - CENTRE[1]) / REACH) ** (1 / 1.15); });
 
 const floorVert = 'varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix*viewMatrix*vec4(position,1.0); }';
-/** The ring of the check, and in the record the way he took. */
+/** A fine grid on the street, clearer in the record. */
 const floorFrag = common + /* glsl */ `
-uniform vec2 uC; uniform float uRing, uTown, uPast; varying vec3 vP;
+uniform vec2 uC; uniform float uTown, uPast; varying vec3 vP;
 void main(){
-  float r = length(vP.xz-uC), px = fwidth(r), w = max(0.12,px); vec3 c = vec3(0.0);
-  if(uRing>0.0) c += vec3(1.0,0.235,0.035)*((1.0-smoothstep(w,w*2.2,abs(r-uRing)))*1.6 + 0.22*exp(-max(uRing-r,0.0)/5.0)*step(r,uRing))*(1.0-smoothstep(48.0,62.0,uRing));
+  float r = length(vP.xz-uC); vec3 c = vec3(0.0);
   vec2 g = vP.xz/2.0, q = fwidth(g), a = 1.0-smoothstep(q*0.4,q*1.4,abs(fract(g-0.5)-0.5)); c += LINE*max(a.x,a.y)*0.022*exp(-r*r/2600.0)*(1.0-smoothstep(0.2,0.6,max(q.x,q.y)))*(1.0+uPast);
   gl_FragColor = vec4(c*uTown, 1.0);
 }`;
@@ -82,7 +81,7 @@ void main(){ if(vM.y>uHead) discard; float x = abs(vM.x), h = exp(-(uHead-vM.y)/
 type Mat = (vs: string, fs: string, own: Record<string, THREE.IUniform>, o: THREE.ShaderMaterialParameters) => THREE.ShaderMaterial;
 export class Crowd {
 	readonly group = new THREE.Group();
-	private px: Pixels; private ring = {value: 0}; private past = {value: 0}; private head = {value: 0};
+	private px: Pixels; private past = {value: 0}; private head = {value: 0};
 	constructor(mat: Mat) {
 		const glow = {transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide};
 		this.px = new Pixels(COUNT + 1, PARTS, mat, 1.1);
@@ -92,7 +91,7 @@ export class Crowd {
 		for (let i = 0; i <= N; i++) { const s = (ALL * i) / N, [x, z, dx, dz] = onWay(HIS, HIS_CUM, s); for (const k of [-1, 1]) { v.push(x, 0.05, z); nn.push(-dz * k, dx * k); m.push(k * 0.9, s); } if (i) { const a = i * 2; ix.push(a - 2, a - 1, a, a, a - 1, a + 1); } }
 		const t = new THREE.BufferGeometry(); t.setAttribute('position', new THREE.BufferAttribute(new Float32Array(v), 3)); t.setAttribute('aM', new THREE.BufferAttribute(new Float32Array(m), 2)); t.setAttribute('aN', new THREE.BufferAttribute(new Float32Array(nn), 2)); t.setIndex(ix);
 		const add = (o: THREE.Object3D, order: number) => { o.frustumCulled = false; o.renderOrder = order; this.group.add(o); };
-		add(new THREE.Mesh(plane, mat(floorVert, floorFrag, {uC: {value: new THREE.Vector2(...CENTRE)}, uRing: this.ring, uPast: this.past}, glow)), 10);
+		add(new THREE.Mesh(plane, mat(floorVert, floorFrag, {uC: {value: new THREE.Vector2(...CENTRE)}, uPast: this.past}, glow)), 10);
 		add(new THREE.Mesh(t, mat(trailVert, trailFrag, {uHead: this.head}, {...glow, depthTest: false})), 11);
 		add(this.px.lines, 12); add(this.px.stems, 12); add(this.px.dots, 13);
 	}
@@ -105,6 +104,6 @@ export class Crowd {
 		}
 		const h = himSeen(T); this.px.dot(COUNT, h.x, 0, h.z, TALL * 1.25, SIZE * 1.6, past ? ramp(T, M.hit - 0.25, M.hit) * (1.1 + 0.8 * found) * (1 - ramp(h.s, 88, 100)) : 0, 1); this.px.trail(COUNT, 0, 1, () => [0, 0, 0]);
 		this.px.done();
-		this.ring.value = T < M.absent ? checkRing(T) : 0; this.past.value = past ? 1.5 : 0; this.head.value = T >= M.hit ? h.s : 0;
+		this.past.value = past ? 1.5 : 0; this.head.value = T >= M.hit ? h.s : 0;
 	}
 }

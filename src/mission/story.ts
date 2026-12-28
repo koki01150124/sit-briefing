@@ -6,7 +6,7 @@ export type Entry = {at: number; text: string; hot?: boolean; len?: number};
 export const LOG: Entry[] = [
 	{at: M.city + 0.05, text: '捜索対象 1名　氏名は未確認', len: 1.3},
 	{at: M.done + 0.35, text: '最終確認地点　渋谷 スクランブル交差点', len: 1.7},
-	{at: M.sweep - 0.4, text: '現在の通行人を照合', len: 2.8},
+	{at: M.sweep - 0.4, text: '現在の通行人を照合', len: 1.35},
 	{at: M.absent, text: '現在の渋谷に、対象はいない', hot: true, len: 1},
 	{at: M.past + 0.05, text: '過去の記録を解析', len: 2.8},
 	{at: M.hit, text: '記録の中に対象を発見', hot: true, len: 1.45},

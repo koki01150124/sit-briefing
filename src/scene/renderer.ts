@@ -17,7 +17,7 @@ import {patchVision, postFrag, postVert, wayFrag, wayVert} from '../mission/shad
 import {Laptop, plungeFade, plungePose, plungeRush} from '../mission/plunge.ts';
 import {Picks, SELECT, selectPose, selectState} from '../mission/select.ts';
 import {Xray, xrayState} from '../mission/xray.ts';
-import {patchZoom, zoomState} from '../mission/zoom.ts';
+import {patchZoom, nextCut, zoomState} from '../mission/zoom.ts';
 import {CLIMB, surveyPose, surveyState} from '../mission/survey.ts';
 import {M, clock, rate, vision} from '../mission/timeline.ts';
 import {along, mark} from '../search/route.ts';
@@ -26,12 +26,14 @@ import {type Photo, photoAt} from '../approach/photo.ts';
 import {KEY, type Quality, airFrag, aoFrag, aoSoftFrag, grain, stepOf} from '../approach/quality.ts';
 import {Approach, type Network, type Pictures, type Shibuya} from '../approach/scene.ts';
 import {altitude} from '../approach/geo.ts';
+import {Run, type Stops} from '../approach/run.ts';
+import {ODAKYU, TOKAIDO, glslOf} from '../approach/linecolours.ts';
 import {approachPose, approachState, homePose} from '../approach/path.ts';
 
 const SHADOW = 4096;
 const LINE: Record<number, number> = {1: 0.62, 2: 0.6, 3: 0.5, 4: 0.62, 5: 0.62};
 
-export type RenderOptions = {/** the town of Shibuya with better light, see approach/quality.ts */ quality?: Quality; ssaa: number; subframes: number; look?: LookId; pose?: number[]; /** false = the scan over the campus without the noise of arriving data */ noise?: boolean; /** the long film: other routes to draw, and its camera modes */ routes?: {p: number[]}[]; mode?: number; /** Shibuya and the pictures of the globe */ sky?: {photo?: Photo; town: Shibuya; net: Network; pics: Pictures}};
+export type RenderOptions = {/** the town of Shibuya with better light, see approach/quality.ts */ quality?: Quality; ssaa: number; subframes: number; look?: LookId; pose?: number[]; /** false = the scan over the campus without the noise of arriving data */ noise?: boolean; /** the long film: other routes to draw, and its camera modes */ routes?: {p: number[]}[]; mode?: number; /** Shibuya and the pictures of the globe */ sky?: {stops?: Stops; photo?: Photo; town: Shibuya; net: Network; pics: Pictures}};
 
 export class CityRenderer {
 	private r: THREE.WebGLRenderer;
@@ -56,6 +58,7 @@ export class CityRenderer {
 	private interior?: Interior;
 	private station?: Station;
 	private laptop?: Laptop;
+	private run?: Run;
 	private picks?: Picks;
 	private xray?: Xray;
 	private approach?: Approach;
@@ -141,7 +144,8 @@ export class CityRenderer {
 		}
 		[0, 1, 2].forEach((c) =>
 			add(this.flat, new THREE.Mesh(ribbons(data.roads.filter((r) => r.c === c), 0), own(mat(S.flatVert, S.roadFrag, noDepth), {uMap: L.roads})), 1 + c));
-		add(this.flat, new THREE.Mesh(ribbons(data.rails.map((p) => ({p, w: 3.4, c: 0})), 0), own(mat(S.flatVert, S.railFrag, noDepth), {uMap: L.rails})), 5);
+		// round Tsujido: 東海道線 in the north, 小田急江ノ島線 down the east side; in the long film each has its colour
+		add(this.flat, new THREE.Mesh(ribbons(data.rails.map((p) => ({p, w: 3.4, c: 0})), 0), own(mat(S.flatVert, opt.sky ? S.railFrag.replace('LINE*(rail*0.34', `(vP.z>-1000.0 ? ${glslOf(ODAKYU)} : ${glslOf(TOKAIDO)})*(rail*0.6`) : S.railFrag, noDepth), {uMap: L.rails})), 5);
 
 		if (cut !== undefined) add(this.flat, new THREE.Mesh(ribbons([{p: (opt.routes ? DIRECT_XZ : LINE_XZ).flat(), w: 3, c: 0}], 0), mat(S.flatVert, routeFrag, {...noDepth, transparent: true, blending: THREE.AdditiveBlending})), 6);
 
@@ -189,6 +193,7 @@ export class CityRenderer {
 				Object.assign(this.u, {uQ: {value: q}, uEmit: {value: 0}, tAO: {value: white}});
 			}
 			this.approach = new Approach(opt.sky.town, opt.sky.net, opt.sky.pics, this.u, q > 0, q > 3, opt.sky.photo);
+			if (opt.sky.stops) this.run = new Run(opt.sky.stops, this.u);
 		}
 		this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2));
 		this.quad.frustumCulled = false;
@@ -318,13 +323,13 @@ export class CityRenderer {
 		if (T0 < M.title) { this.renderApproach(frame); return; }
 		if (T0 >= M.station && T0 < M.ride) {
 			const st = this.station!; this.interior!.close();
-			this.expose(frame, M.ride - 1e-3, (T) => { st.open(T, this.cam); this.traffic(T); }, () => this.shadow(rideState(0).shadow), briefGlitch(T0), 1, st.rush(T0));
+			this.expose(frame, Math.min(M.ride - 1e-3, nextCut(T0)), (T) => { st.open(T, this.cam); this.traffic(T); }, () => this.shadow(rideState(0).shadow), briefGlitch(T0), 1, st.rush(T0));
 			return;
 		}
 		this.station?.close(); this.laptop?.show(null); this.picks?.show(null); this.xray?.show(null);
 		if (T0 >= M.end) {
 			const int = this.interior!, room = clock(M.board) - 1e-3;
-			this.expose(frame, M.card - 1e-3, (T) => {
+			this.expose(frame, Math.min(M.card - 1e-3, nextCut(T0)), (T) => {
 				u.uRise.value = u.uMap.value = 1e6; int.open(room, this.cam); this.laptop!.show(T);
 				applyPose(this.cam, plungePose(T)); this.cam.near = 0.002; this.cam.far = 600; this.cam.updateProjectionMatrix();
 				u.uTime.value = T; u.uCam.value.copy(this.cam.position); u.uScan.value[0].set(0, 0, -1, 0); u.uScan.value[1].set(0, 0, -1, 0);
@@ -335,7 +340,7 @@ export class CityRenderer {
 		if (T0 >= SELECT && T0 < M.land) {
 			this.interior!.close();
 			const n = selectState(T0).noise; this.noise(frame, n.len, n.cell);
-			this.expose(frame, M.land - 1e-3, (T) => {
+			this.expose(frame, Math.min(M.land - 1e-3, nextCut(T0)), (T) => {
 				const s = selectState(T), x = xrayState(T);
 				if (x) this.interior!.through(x); else this.interior!.close();
 				this.xray!.show(x ? x.plane : null);
@@ -351,7 +356,7 @@ export class CityRenderer {
 		if (T0 >= M.survey && T0 < SELECT) {
 			this.interior!.close();
 			const n = surveyState(T0).noise; this.noise(frame, n.len, n.cell);
-			this.expose(frame, SELECT - 1e-3, (T) => {
+			this.expose(frame, Math.min(SELECT - 1e-3, nextCut(T0)), (T) => {
 				const s = surveyState(T);
 				applyPose(this.cam, surveyPose(T)); this.cam.near = 0.2; this.cam.updateProjectionMatrix();
 				u.uTime.value = clock(T) + M.ride; u.uCam.value.copy(this.cam.position); u.uRise.value = u.uMap.value = 1e6;
@@ -365,7 +370,7 @@ export class CityRenderer {
 		if (T0 >= M.ride) {
 			const t0 = clock(Math.min(T0, M.board)), inside = t0 >= CUE_INSIDE, int = this.interior!, end = inside ? int.shotEnd(t0) - 1e-3 : CUE_INSIDE - 1e-3;
 			if (!inside) int.close();
-			this.expose(frame, T0 + 1, (T) => {
+			this.expose(frame, Math.min(T0 + 1, nextCut(T0)), (T) => {
 				const t = Math.min(end, clock(Math.min(T, M.board)));
 				if (inside) { u.uRise.value = u.uMap.value = 1e6; int.open(t, this.cam); } else this.ride(t, true);
 				this.traffic(T);
@@ -373,7 +378,7 @@ export class CityRenderer {
 			return;
 		}
 		this.interior!.close();
-		this.expose(frame, T0 < M.map ? M.map : T0 + 1, (T) => {
+		this.expose(frame, Math.min(T0 < M.map ? M.map : T0 + 1, nextCut(T0)), (T) => {
 			const s = this.brief = briefState(T);
 			applyPose(this.cam, briefPose(T)); if (this.cam.position.y < 60) { this.cam.near = 0.2; this.cam.updateProjectionMatrix(); }
 			u.uTime.value = T; u.uCam.value.copy(this.cam.position); u.uRise.value = s.faces; u.uMap.value = s.roads;
@@ -395,17 +400,22 @@ export class CityRenderer {
 			const add = (g: number) => { this.pass.copy.uniforms.tA.value = this.rtScene.texture; this.pass.copy.uniforms.uK.value = g; this.blit(this.pass.copy, this.rtAcc, false); };
 			this.r.setRenderTarget(this.rtScene);
 			if (better?.on) { this.drawBetter(T, w, ap); return; }
-			if (k < 1) { ap.place(T, this.cam); this.r.clear(); this.r.render(ap.sky, this.cam); this.r.render(ap.ground, this.cam); this.r.render(ap.town, this.cam); this.r.render(ap.net, this.cam); add(w * (1 - k)); }
+			if (k < 1 && this.run?.place(T)) { // another way to Tsujido, close to the ground
+				const hp = homePose(approachPose(T)); applyPose(this.cam, hp); this.cam.up.copy(hp.up); this.cam.lookAt(hp.target); this.cam.rotateZ((hp.roll * Math.PI) / 180); this.cam.near = 0.5; this.cam.far = 20000; this.cam.updateProjectionMatrix(); this.cam.updateMatrixWorld();
+				this.r.clear(); this.r.render(this.run.scene, this.cam); add(w * (1 - k)); this.cam.near = 1;
+			} else if (k < 1) { ap.place(T, this.cam); this.r.clear(); this.r.render(ap.sky, this.cam); this.r.render(ap.ground, this.cam); this.r.render(ap.town, this.cam); this.r.render(ap.net, this.cam); add(w * (1 - k)); }
 			if (k > 0) {
 				const p = approachPose(T), b = this.brief = briefState(M.title), h = altitude(p.pos);
 				const hp = homePose(p); applyPose(this.cam, hp); this.cam.up.copy(hp.up); this.cam.lookAt(hp.target); this.cam.far = 60000; this.cam.updateProjectionMatrix(); this.cam.updateMatrixWorld();
 				u.uTime.value = T; u.uCam.value.copy(this.cam.position); u.uRise.value = b.faces; u.uMap.value = b.roads; u.uFog.value = 1 / Math.max(4600, h * 3.2); u.uLine.value = b.line; u.uGain.value = b.gain; u.uClimb.value = 1;
 				u.uScan.value[0].set(0, 0, -1, 0); u.uScan.value[1].set(0, 0, -1, 0);
 				this.traffic(T); this.sync(); this.posts!.v.value = 0;
-				this.r.setRenderTarget(this.rtScene); this.r.clear(); this.r.render(this.flat, this.cam); this.r.render(this.scene, this.cam); add(w * k);
+				this.r.setRenderTarget(this.rtScene); this.r.clear(); this.r.render(this.flat, this.cam); this.r.render(this.scene, this.cam);
+				if (this.run?.light(T, true)) { this.r.render(this.run.scene, this.cam); this.run.light(T, false); }
+				add(w * k);
 			}
 		};
-		this.expose(frame, M.title - 1e-3, () => {}, () => (s0.home > 0 ? this.shadow(briefState(M.title).shadow) : T0 > M.city - 0.5 ? (ap.place(T0, this.cam), this.shadow([0, 0, 1150], ap.shade)) : undefined), Math.max(briefGlitch(T0), zoomState(T0, frame).bend, photoAt(T0).glitch), s0.fade, s0.rush, draw);
+		this.expose(frame, Math.min(M.title - 1e-3, nextCut(T0)), () => {}, () => (s0.home > 0 ? this.shadow(briefState(M.title).shadow) : T0 > M.city - 0.5 ? (ap.place(T0, this.cam), this.shadow([0, 0, 1150], ap.shade)) : undefined), Math.max(briefGlitch(T0), zoomState(T0, frame).bend, photoAt(T0).glitch), s0.fade, s0.rush, draw);
 		this.brief = undefined;
 	}
 

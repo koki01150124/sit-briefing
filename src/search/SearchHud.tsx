@@ -117,7 +117,7 @@ export const SearchHud = ({site}: {site: Site}) => {
 	const project = makeProjector(cam);
 	const dir = pose.target.clone().sub(pose.pos).normalize();
 	const [la, lo] = latLon(site.lat, site.lon, pose.pos.x, pose.pos.z);
-	const g = searchGlitch(t), vis = (at: number) => blinkIn(t, at) * (g > 0.5 && frame % 2 ? 0.55 : 1);
+	const g = searchGlitch(t), vis = (at: number) => blinkIn(t, at) * (g > 0.5 && Math.floor(frame) % 2 ? 0.55 : 1);
 	const n = seenAt.filter((s) => t > s).length;
 	const room = P(6.6, 0.1, 11.3);
 	const rows: [string, string][] = [['LAT', la], ['LON', lo], ['ALT', `${pose.pos.y.toFixed(1)} m`], ['PITCH', `${((Math.asin(dir.y) * 180) / Math.PI).toFixed(1)}°`]];

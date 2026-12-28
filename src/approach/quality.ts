@@ -12,6 +12,7 @@ import {sheetFrag} from './relief.ts';
 import {transferGlsl} from './transfer.ts';
 import {CENTRE} from './crowd.ts';
 import {realGlsl} from './photo.ts';
+import {pulseGlsl} from './pulse.ts';
 import {M} from '../mission/timeline.ts';
 
 export type Quality = 'A' | 'B' | 'C' | 'D' | 'E';
@@ -83,15 +84,20 @@ void main(){
   gl_FragColor = vec4((col*(1.0-uEmit)+lamp+settle(at))*uGain*uTown,1.0);
 }`;
 /** E: a black block. It hides what is behind it, and that is all it does. */
-export const cityE = common + transferGlsl + realGlsl + /* glsl */ `
-uniform float uTown; varying float vLift; varying vec3 vP, vN; varying vec4 vI; varying float vR;
+export const cityE = common + transferGlsl + pulseGlsl + realGlsl + /* glsl */ `
+uniform float uTown; varying float vLift, vJolt, vNum; varying vec3 vP, vN; varying vec4 vI; varying float vR;
 void main(){
   float y = vP.y-vLift, at = reachOf(vP,y); if(at>uPass.x) discard; vec3 c = settle(at);
+  if(vJolt>0.0 && at<uPass.y){ // the pulse on the black faces: thin pale slices, grain in them
+    float s = sliceOf(vNum,y,uTick), u = vI.w>=0.0 ? vI.x : vP.x+vP.z, g = cellHash(floor(vec2(u,y)/max(uPulse.x*0.06,0.02))+uTick*2.7);
+    c += vec3(0.62,0.78,1.0)*(1.0-uEmit)*vJolt*step(0.91,s)*(0.012+0.13*step(0.66,g))*(abs(vN.y)>0.5 ? 0.35 : 1.0);
+  }
   if(at>uPass.y){ float up = step(0.5,abs(vN.y)); vec2 m = up>0.5 ? vP.xz : vec2(vI.w>=0.0 ? vI.x : vP.x+vP.z, y); c = sent(m+vI.w*61.0, at, mix(0.75,1.15,up))*mix(0.2,1.0,exp(-max(length(vP-uCam)-300.0,0.0)/900.0)); }
   else if(real()>0.5){ // for a moment the photograph: ours makes room for the one that has its own, the others take the picture from above
     if(vI.w>1.5) discard;
     c = seen(above(vP.xz))*(abs(vN.y)>0.5 ? 1.0 : 0.38+0.25*abs(vN.x))*(1.0-uEmit)/uGain;
   }
+  c += wave(vP,y,abs(vN.y)>0.5 ? vP.xz : vec2(vI.w>=0.0 ? vI.x : vP.x+vP.z, y))/uGain;
   gl_FragColor = vec4(c*uGain*uTown,1.0);
 }`;
 /** The land under the town takes light, shadow and occlusion as well, so that the buildings stand on something. */
@@ -127,8 +133,8 @@ export const frameQ = swap(frameFrag, [
 /** E: white, all edges alike; far ones dim, never gone. */
 export const frameE = swap(frameFrag, [
 	['full = LINE*(0.42*vI + 0.6*vI*vI)','full = vec3(0.80,0.90,1.0)*(1.0-uEmit)*0.72*vI'],
-	['  gl_FragColor = vec4(c*mix(0.06,1.0,f)*uTown, a*mix(dash,1.0,set));', `  float far = 0.16+0.84*exp(-max(length(vP-uCam)-260.0,0.0)/520.0), lit = clamp(hot,0.0,1.0);
-  gl_FragColor = vec4(c*mix(far,1.0,lit)*mix(0.3,1.0,f)*uTown, a*mix(dash,1.0,set));`],
+	['  gl_FragColor = vec4(c*mix(0.06,1.0,f)*uTown, a*mix(dash,1.0,set));', `  float far = 0.16+0.84*exp(-max(length(vP-uCam)-260.0,0.0)/520.0), near1 = clamp(hot,0.0,1.0);
+  gl_FragColor = vec4(c*mix(far,1.0,near1)*mix(0.3,1.0,f)*uTown, a*mix(dash,1.0,set));`],
 ]);
 
 // --- passes over the whole picture -------------------------------------------------------------------------------------------------
