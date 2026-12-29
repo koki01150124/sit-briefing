@@ -1,15 +1,18 @@
 {
   "name": "sit-briefing",
   "version": "1.0.0",
-  "description": "",
-  "main": "index.js",
-  "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
-  },
-  "keywords": [],
-  "author": "",
-  "license": "ISC",
+  "private": true,
+  "description": "渋谷から湘南工科大学まで一人の人物を追う、51秒のSF風映像。PLATEAU / OpenStreetMap × three.js × Remotion",
+  "license": "MIT",
   "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "sound": "node scripts/build-sound.ts",
+    "render": "./render-mission.sh",
+    "typecheck": "tsc --noEmit"
+  },
   "dependencies": {
     "@fontsource/barlow-condensed": "^6.0.0",
     "@fontsource/ibm-plex-mono": "^6.0.0",

@@ -4,7 +4,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 export LD_LIBRARY_PATH="$PWD/.chrome-libs:/usr/lib/wsl/lib:${LD_LIBRARY_PATH:-}"
-export GALLIUM_DRIVER=d3d12 MESA_D3D12_DEFAULT_ADAPTER_NAME=NVIDIA
+if grep -qi microsoft /proc/version 2>/dev/null; then export GALLIUM_DRIVER=d3d12 MESA_D3D12_DEFAULT_ADAPTER_NAME=NVIDIA; fi
 cmd=$1; out=$2; shift 2
 # lossless frames on the way to the encoder; the default is JPEG at quality 80
 [ "$cmd" = render ] && set -- --image-format=png "$@"

@@ -1,10 +1,15 @@
 # 出典・ライセンス
 
+- **コード**(`src/`、`scripts/`、直下のスクリプト): [MIT](LICENSE)
+- **OpenStreetMap を含むデータ**(`public/data/` の JSON、`src/approach/line.json`、`src/station/station.json`): [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/)。© OpenStreetMap contributors。加工したデータを配るときも ODbL に従ってください
+- **それ以外のデータと画像**(PLATEAU、地理院タイル、国土数値情報、NASA): 下の表の提供元の利用条件に従います。MIT ではありません
+- **ロゴと名称**: 各権利者のもの
+
 | データ | 提供 | 用途 | 表記 |
 |---|---|---|---|
 | 3D都市モデル(Project PLATEAU)藤沢市 2025年度 | 国土交通省 | 建物 19,970 棟の外形と高さ | 「3D都市モデル(Project PLATEAU)(国土交通省)を加工して作成」 |
 | OpenStreetMap | OpenStreetMap contributors (ODbL) | 道路・線路・施設名、渋谷の歩道橋・高架・信号・街灯・バス停・街路樹（高さは推定）、渋谷駅と周辺の駅のホーム・通路・階段（高さは推定）、茅ヶ崎市側の建物 13,120 棟 | © OpenStreetMap contributors |
-| Gemini TTS(`gemini-3.8-flash-tts`、声 Vindemiatrix) | Google | 湘南工科大学版のナレーション(AI音声) | - |
+| Gemini TTS(`gemini-3.8-flash-tts`、声 Vindemiatrix) | Google | 湘南工科大学版と長い版のナレーション(AI音声) | - |
 | IBM Plex Mono / IBM Plex Sans JP / Barlow Condensed | 各作者 (SIL OFL 1.1) | HUD | - |
 | JetBrains Mono / Rajdhani / M PLUS 1p | 各作者 (SIL OFL 1.1) | 長い版のHUDと字幕 | - |
 | Inter / Source Serif 4 | 各作者 (SIL OFL 1.1) | 長い版のノートパソコンの画面 | - |
@@ -20,13 +25,11 @@
 キャンパス版は大学を中心に取り直したデータで、PLATEAU 21,333 棟 + OSM 5,448 棟。校舎名・敷地・海岸線は OSM、校舎の高さは PLATEAU。
 敷地面積は OSM の敷地境界から計算した値で、大学の公表値ではありません。
 
-以前の版には VOICEVOX を使っていて、公開するときはそれぞれの表記が必須です。
-`out/shonan-it-briefing-narrated-kyushu-sora.mp4` は「VOICEVOX:九州そら」。クレジット表記で商用・非商用とも利用可(規約: https://zunko.jp/con_ongen_kiyaku.html)。
-男性の声の版(`out/shonan-it-briefing-narrated-male.mp4`)は「VOICEVOX:青山龍星」。こちらは個人ならクレジット表記で商用・非商用とも利用可。企業が関わる場合は、ななはぴ(https://v.seventhh.com/contact/)への事前確認が必要です。
+`scripts/build-voice.ts` は VOICEVOX で声を作るときのもので、このリポジトリに VOICEVOX の音声は入っていません。使う場合は、声ごとの規約に従ったクレジット表記が必要です。
 
-ロゴ画像(`public/logo/lockup.png`)は依頼者から提供されたもの。各ロゴの権利はそれぞれの権利者にあります。
+ロゴ画像(`public/logo/lockup.png`)は、使った道具とデータを示すためのものです。Claude Code、three.js、PLATEAU の名称とロゴの権利はそれぞれの権利者にあり、MIT ライセンスの対象外です。この映像は各社・各団体の公式のものではありません。
 
-効果音・音楽はすべて `scripts/build-audio.ts` と `scripts/build-score.ts` による合成で、外部素材は使っていません。
+効果音・音楽はすべて `scripts/build-audio.ts`、`scripts/build-score.ts`、`scripts/build-sound.ts` による合成で、外部素材は使っていません。
 
 ## 実データではないもの(演出)
 
@@ -40,9 +43,9 @@
 - 茅ヶ崎市側の建物のうち、OSM に階数・高さがないものの高さ(5.8〜8.2 m と仮定)
 - 地形の起伏は省略し、全建物を同じ高さの地面に置いている
 専攻と建物の対応(A館・4号館・5号館・9号館・1号館)は、大学の2026年8月2日オープンキャンパス資料(https://www.shonan-it.ac.jp/media/2026oc_0802_program_all_fix_web.pdf )の地図によります。建物ごとの一致率と速度は演出です。
-辻堂駅から正門までの経路は、利用者が指定した Google マップの徒歩ルート(21分、1.5 km)と同じ道を OSM の道路データ上でたどったものです。細い道では建物に触れないよう数メートル以内で位置を調整しています。Google マップの画像やデータは使っていません。構内の通り道と1号館への入り方は演出です。
+辻堂駅から正門までの経路は、Google マップで調べた徒歩ルート(21分、1.5 km)と同じ道を OSM の道路データ上でたどったものです。細い道では建物に触れないよう数メートル以内で位置を調整しています。Google マップの画像やデータは使っていません。構内の通り道と1号館への入り方は演出です。
 
-長い版(`out/shonan-it-mission.mp4`)の演出は、YouTube チャンネル「見るだけAI」(https://www.youtube.com/@mirudake-ai )の作例を参考にしています。主に https://youtu.be/T7DA5wbz08w 、https://youtu.be/znuQaoy1yJg 、https://youtube.com/shorts/lHjtIsZvlfI 。映像・画像・音の素材は使っていません。
+長い版の演出は、YouTube チャンネル「見るだけAI」(https://www.youtube.com/@mirudake-ai )の作例を参考にしています。主に https://youtu.be/T7DA5wbz08w 、https://youtu.be/znuQaoy1yJg 、https://youtube.com/shorts/lHjtIsZvlfI 。映像・画像・音の素材は使っていません。
 辻堂駅の構内は、ホームの外形、改札の位置、南北自由通路とその幅、南口の階段、エレベーターの位置を OSM(2026年12月27日時点)から、駅舎とホーム屋根の外形、ホーム階段の位置の手がかりを PLATEAU から取っています。床や天井の高さ、内壁、改札機の台数、照明、ベンチ、自動販売機、広告、案内板の文面と配置、人物は推定または演出です。
 経路2・3は、比較の演出のために OSM の道路から計算したもので、Google マップの候補ではありません。道路・鉄道・海岸線の長さと建物数は、この映像用に切り出した範囲の集計です(鉄道は線路ごとの合計)。資料ボードの写真は、すべてこの映像自身の画面です。
 渋谷の場面は、駅から半径1.5 kmの範囲です。渋谷区の外と PLATEAU にない建物 2,735 棟は OSM で補い、階数も高さもないものの高さは仮定です。地形の起伏と線路の高架は省き、地下の線路と道路は除いています。渋谷から辻堂までの線は、OSM の湘南新宿ラインの経路の線路をつないだもの(54.8 km)です。線路を疾走する場面はこの線を 1/12 に縮めて曲線を緩めたもので、駅の順と位置の比は実際のまま、並走する線路、架線柱、駅の形、電車、周囲の点は演出です。比較用の監視カメラ案の街(武蔵小杉、横浜、大船、藤沢)は OSM の建物・道路・線路で、記録のない高さは仮定です。鉄道網は関東と周辺を切り出したもので、路線・駅・延長はその範囲の集計です(新幹線、地下鉄、モノレール、路面電車などを含む)。探索は線路の長さで計算し、乗り換えは400 m 分としています。候補の距離は線路の長さで、営業キロや所要時間ではありません。星、大気の光、組み上がる速さは演出です。

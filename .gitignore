@@ -3,10 +3,12 @@ out
 .chrome-libs
 .env
 .env.*
+!.env.example
 .tmp-*
 # raw answers of the voice service and mixes: large, rebuilt by scripts/
 assets/voice-gemini
 public/audio/*.wav
 
-# 有料記事の写しを含むので公開しない
+# 手元の参考資料
 references/
+.claude/
