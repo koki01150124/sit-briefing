@@ -5,6 +5,8 @@
 
 **完成映像：[Releases](https://github.com/koki01150124/sit-briefing/releases/latest) から見られます（1920×1080、51秒、音あり）。**
 
+https://github.com/user-attachments/assets/567c2cc9-d28c-443f-a3da-eac934e9bfb0
+
 *A 51-second sci-fi surveillance film that follows one person from Shibuya to the Shonan Institute of Technology, drawn entirely in code from open city data (PLATEAU, OpenStreetMap) with three.js and Remotion.*
 
 | | |
