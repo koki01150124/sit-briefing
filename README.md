@@ -35,7 +35,7 @@ https://github.com/user-attachments/assets/567c2cc9-d28c-443f-a3da-eac934e9bfb0
 
 ## 動かす
 
-必要なもの：Node.js 24 以上と、WebGL が動く GPU。WSL2 + NVIDIA で確認しています。ほかの環境では試していません。
+必要なもの：Node.js 24 以上と、WebGL が動く GPU。空き容量は `node_modules` だけで約2GB使います。
 
 ```bash
 git clone https://github.com/koki01150124/sit-briefing.git
@@ -53,6 +53,21 @@ npm run render    # 書き出す -> out/shonan-it-mission.mp4
 ```bash
 COMP=Mission ./stills.sh out/check 300,900 '{"quality":"E","ssaa":1,"subframes":2}'
 ```
+
+### 確認した環境
+
+| 項目 | 内容 |
+|---|---|
+| OS | Windows の WSL2（Ubuntu 24.04） |
+| CPU | Intel Core i7-9700K |
+| GPU | NVIDIA GeForce RTX 2060 SUPER（8GB） |
+| メモリ | WSL に約8GB |
+| Node.js | 24.24 |
+| 書き出し時間 | 51秒の全編で約3分 |
+
+ほかの環境では試していません。メモリが8GBほどの場合、書き出しを同時に2つ動かすと落ちることがあるので、1つずつ動かしてください。
+
+### 声を録り直す
 
 セリフを変えて声を録り直すときだけ、`.env.example` を `.env` に写して Gemini のAPIキーを入れます。
 
