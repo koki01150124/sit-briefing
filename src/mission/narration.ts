@@ -47,4 +47,4 @@ export const SPLICED: Record<string, {of: string; first: number; last: number; s
 /** Spoken length of each other line in morae; tells the lines apart in a take whose pauses inside lines are as long as those between. */
 export const MORAE = [9, 11, 8, 5, 8, 4, 12, 15, 23, 9, 17, 15, 11, 14, 16, 11, 29];
 /** Readings (0, 1, 2) kept against the measurement, because their words are clearer to a speech recogniser. Empty this after changing a line or the direction. */
-export const KEPT: Record<string, number> = {m2: 2, m5: 2, m6: 2, m13: 2};
+export const KEPT: Record<string, number> = {m2: 2, m5: 2, m6: 2, m7c: 0, m13: 2};
