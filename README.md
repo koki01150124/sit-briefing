@@ -91,4 +91,4 @@ COMP=Mission ./stills.sh out/check 300,900 '{"quality":"E","ssaa":1,"subframes":
 
 Remotion には独自のライセンスがあり、会社で使う場合は有料になることがあります。[Remotion のライセンス](https://www.remotion.dev/docs/license)を確認してください。
 
-演出は YouTube チャンネル「[見るだけAI](https://www.youtube.com/@mirudake-ai)」の作例を、最後のロゴの現れ方はゲーム「ゼンレスゾーンゼロ」を参考にしています。どちらも映像、画像、音の素材は使っていません。
+演出は YouTube チャンネル「[AI検証チャンネル - Claude Code & ChatGPT](https://www.youtube.com/@mirudake-ai)」の作例を、最後のロゴの現れ方はゲーム「ゼンレスゾーンゼロ」を参考にしています。どちらも映像、画像、音の素材は使っていません。
